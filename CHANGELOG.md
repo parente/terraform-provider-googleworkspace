@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.2](https://github.com/parente/terraform-provider-googleworkspace/compare/v0.8.1...v0.8.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **maintenance:** monthly toolchain and dependency maintenance ([#24](https://github.com/parente/terraform-provider-googleworkspace/issues/24)) ([58b5f32](https://github.com/parente/terraform-provider-googleworkspace/commit/58b5f32d3135e8be534dee80687c6aca7950383f))
+
 ## [0.8.1](https://github.com/parente/terraform-provider-googleworkspace/compare/v0.8.0...v0.8.1) (2026-12-31)
 
 
