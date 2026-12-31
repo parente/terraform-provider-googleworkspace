@@ -6,6 +6,8 @@ package googleworkspace
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -105,7 +107,7 @@ func (c *apiClient) loadAndValidate(ctx context.Context) diag.Diagnostics {
 			Subject: c.ImpersonatedUserEmail,
 		}
 
-		creds, err := googleoauth.CredentialsFromJSONWithParams(ctx, []byte(contents), credParams)
+		creds, err := credentialsFromJSON(ctx, []byte(contents), credParams)
 		if err != nil {
 			return diag.FromErr(err)
 		}
@@ -256,4 +258,33 @@ func (c *apiClient) NewGroupsSettingsService() (*groupssettings.Service, diag.Di
 	}
 
 	return groupsSettingsService, diags
+}
+
+func credentialsFromJSON(ctx context.Context, jsonData []byte, params googleoauth.CredentialsParams) (*googleoauth.Credentials, error) {
+	var raw struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(jsonData, &raw); err != nil {
+		return nil, err
+	}
+
+	var credType googleoauth.CredentialsType
+	switch googleoauth.CredentialsType(raw.Type) {
+	case googleoauth.ServiceAccount:
+		credType = googleoauth.ServiceAccount
+	case googleoauth.AuthorizedUser:
+		credType = googleoauth.AuthorizedUser
+	case googleoauth.ExternalAccount:
+		credType = googleoauth.ExternalAccount
+	case googleoauth.ExternalAccountAuthorizedUser:
+		credType = googleoauth.ExternalAccountAuthorizedUser
+	case googleoauth.ImpersonatedServiceAccount:
+		credType = googleoauth.ImpersonatedServiceAccount
+	case googleoauth.GDCHServiceAccount:
+		credType = googleoauth.GDCHServiceAccount
+	default:
+		return nil, fmt.Errorf("unsupported Google credentials type %q", raw.Type)
+	}
+
+	return googleoauth.CredentialsFromJSONWithTypeAndParams(ctx, jsonData, credType, params)
 }

@@ -33,6 +33,18 @@ func TestConfigLoadAndValidate_credsInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestConfigLoadAndValidate_credsUnsupportedType(t *testing.T) {
+	config := &apiClient{
+		Credentials:           `{"type":"unsupported_type"}`,
+		ImpersonatedUserEmail: "my-fake-email@example.com",
+	}
+
+	diags := config.loadAndValidate(context.Background())
+	if !diags.HasError() {
+		t.Fatalf("expected error, but got nil")
+	}
+}
+
 func TestConfigLoadAndValidate_credsJSON(t *testing.T) {
 	contents, err := os.ReadFile(testFakeCredentialsPath)
 	if err != nil {

@@ -233,7 +233,7 @@ func validateCredentials(v interface{}, p cty.Path) diag.Diagnostics {
 	if _, err := os.Stat(path); err == nil {
 		return diags
 	}
-	if _, err := googleoauth.CredentialsFromJSON(context.Background(), []byte(creds)); err != nil {
+	if _, err := credentialsFromJSON(context.Background(), []byte(creds), googleoauth.CredentialsParams{}); err != nil {
 		diags = append(diags, diag.Diagnostic{
 			Severity:      diag.Error,
 			Summary:       fmt.Sprintf("JSON credentials in %q are not valid: %s", creds, err),
