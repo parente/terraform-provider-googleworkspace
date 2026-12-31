@@ -10,7 +10,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  release-please:
+  create-release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -22,11 +22,42 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          skip-github-pull-request: true
+
+      - name: Materialize Git tag for draft release
+        if: steps.release.outputs.release_created == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+          SHA: ${{ steps.release.outputs.sha || github.sha }}
+        run: |
+          if ! gh api "repos/${REPO}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            gh api -X POST "repos/${REPO}/git/refs" \
+              -f ref="refs/tags/${TAG}" \
+              -f sha="${SHA}"
+          fi
 
   publish:
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' && vars.RELEASE_ENABLED == 'true' }}
+    needs: create-release
+    if: ${{ needs.create-release.outputs.release_created == 'true' && vars.RELEASE_ENABLED == 'true' }}
     uses: ./.github/workflows/release.yml
     with:
-      tag_name: ${{ needs.release-please.outputs.tag_name }}
+      tag_name: ${{ needs.create-release.outputs.tag_name }}
     secrets: inherit
+
+  update-pr:
+    needs: [create-release, publish]
+    if: >-
+      always() &&
+      needs.create-release.result == 'success' &&
+      (needs.create-release.outputs.release_created != 'true' || needs.publish.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: true
