@@ -26,6 +26,8 @@ updates:
       interval: "monthly"
     cooldown:
       default-days: 7
+    allow:
+      - dependency-type: "all"
     commit-message:
       prefix: "fix"
       prefix-development: "chore"

@@ -6,34 +6,47 @@ on:
     - cron: "0 9 3 * *"
   workflow_dispatch:
     inputs:
+      cooldown_days:
+        description: "Minimum release age in days for Go, Terraform, and golangci-lint upgrades"
+        required: false
+        default: "7"
+        type: string
       instructions:
-        description: "Optional additional maintenance instructions"
+        description: "Optional additional maintenance instructions (triggers Gemini CLI)"
         required: false
         default: ""
         type: string
+      force_ai_audit:
+        description: "Run Gemini CLI audit even when deterministic checks pass"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  pull-requests: write
-
 jobs:
-  maintenance:
+  resolve:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      current_go: ${{ steps.resolve.outputs.current_go }}
+      target_go: ${{ steps.resolve.outputs.target_go }}
+      go_changed: ${{ steps.resolve.outputs.go_changed }}
+      go_release_date: ${{ steps.resolve.outputs.go_release_date }}
+      current_terraform: ${{ steps.resolve.outputs.current_terraform }}
+      target_terraform: ${{ steps.resolve.outputs.target_terraform }}
+      terraform_changed: ${{ steps.resolve.outputs.terraform_changed }}
+      terraform_release_date: ${{ steps.resolve.outputs.terraform_release_date }}
+      current_golangci_lint: ${{ steps.resolve.outputs.current_golangci_lint }}
+      target_golangci_lint: ${{ steps.resolve.outputs.target_golangci_lint }}
+      golangci_lint_changed: ${{ steps.resolve.outputs.golangci_lint_changed }}
+      golangci_lint_release_date: ${{ steps.resolve.outputs.golangci_lint_release_date }}
+      has_toolchain_updates: ${{ steps.resolve.outputs.has_toolchain_updates }}
     steps:
-      - name: Verify GEMINI_API_KEY secret
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -z "${GEMINI_API_KEY}" ]; then
-            echo "::error::GEMINI_API_KEY secret is not configured."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,40 +55,157 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: stable
+          go-version-file: "go.mod"
+          cache: true
+
+      - name: Resolve cooldown-eligible toolchain versions
+        id: resolve
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          COOLDOWN_DAYS: ${{ inputs.cooldown_days || '7' }}
+        run: go run ./scripts/toolchain --cooldown-days="${COOLDOWN_DAYS}" --github-output="${GITHUB_OUTPUT}"
+
+  maintenance:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ needs.resolve.outputs.target_go }}
           cache: true
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
+          terraform_version: ${{ needs.resolve.outputs.target_terraform }}
           terraform_wrapper: false
 
       - name: Install golangci-lint
         uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
-          version: v2.14.0
+          version: ${{ needs.resolve.outputs.target_golangci_lint }}
           install-only: true
 
-      - name: Gather maintenance context
+      - name: Apply deterministic toolchain updates
+        id: apply
+        shell: bash
+        env:
+          COOLDOWN_DAYS: ${{ inputs.cooldown_days || '7' }}
+          TARGET_GO: ${{ needs.resolve.outputs.target_go }}
+          TARGET_TERRAFORM: ${{ needs.resolve.outputs.target_terraform }}
+          TARGET_GOLANGCI_LINT: ${{ needs.resolve.outputs.target_golangci_lint }}
+          GO_RELEASE_DATE: ${{ needs.resolve.outputs.go_release_date }}
+          TERRAFORM_RELEASE_DATE: ${{ needs.resolve.outputs.terraform_release_date }}
+          GOLANGCI_LINT_RELEASE_DATE: ${{ needs.resolve.outputs.golangci_lint_release_date }}
         run: |
           mkdir -p .gemini
+          go run ./scripts/toolchain \
+            --apply \
+            --cooldown-days="${COOLDOWN_DAYS}" \
+            --target-go="${TARGET_GO}" \
+            --target-terraform="${TARGET_TERRAFORM}" \
+            --target-golangci-lint="${TARGET_GOLANGCI_LINT}" \
+            --go-release-date="${GO_RELEASE_DATE}" \
+            --terraform-release-date="${TERRAFORM_RELEASE_DATE}" \
+            --golangci-lint-release-date="${GOLANGCI_LINT_RELEASE_DATE}" \
+            --summary-file=.gemini/toolchain-summary.md
           {
-            echo "=== INSTALLED GO ==="
+            echo "toolchain_summary<<TOOLCHAIN_SUMMARY_EOF"
+            cat .gemini/toolchain-summary.md
+            echo "TOOLCHAIN_SUMMARY_EOF"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Run deterministic baseline checks
+        id: baseline
+        shell: bash
+        run: |
+          mkdir -p .gemini
+          set +e
+          (
+            set -euo pipefail
+            make fmtcheck
+            make lint
+            make generate
+            DOCS_BEFORE=$(git diff -- docs/)
+            make generate
+            DOCS_AFTER=$(git diff -- docs/)
+            if [ "${DOCS_BEFORE}" != "${DOCS_AFTER}" ]; then
+              echo "::error::make generate is not idempotent."
+              exit 1
+            fi
+            make test
+          ) 2>&1 | tee .gemini/check-output.txt
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./... > .gemini/govulncheck-output.txt 2>&1 || true
+          if [ "${STATUS}" -eq 0 ]; then
+            echo "passed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::warning::Deterministic baseline checks failed (exit ${STATUS}); invoking Gemini CLI for remediation."
+            echo "passed=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Decide whether Gemini CLI is needed
+        id: gate
+        shell: bash
+        env:
+          BASELINE_PASSED: ${{ steps.baseline.outputs.passed }}
+          INSTRUCTIONS: ${{ inputs.instructions }}
+          FORCE_AI_AUDIT: ${{ inputs.force_ai_audit }}
+        run: |
+          if [ "${BASELINE_PASSED}" != "true" ] || [ -n "${INSTRUCTIONS}" ] || [ "${FORCE_AI_AUDIT}" = "true" ]; then
+            echo "needs_gemini=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "needs_gemini=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Verify GEMINI_API_KEY secret
+        if: steps.gate.outputs.needs_gemini == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "${GEMINI_API_KEY}" ]; then
+            echo "::error::GEMINI_API_KEY secret is not configured."
+            exit 1
+          fi
+
+      - name: Gather Gemini maintenance context
+        if: steps.gate.outputs.needs_gemini == 'true'
+        shell: bash
+        env:
+          BASELINE_PASSED: ${{ steps.baseline.outputs.passed }}
+        run: |
+          {
+            echo "=== TOOLCHAIN SUMMARY ==="
+            cat .gemini/toolchain-summary.md
+            echo "=== INSTALLED VERSIONS ==="
             go version
-            echo "=== REPO .go-version ==="
-            cat .go-version
-            echo "=== REPO go.mod go directive ==="
-            grep '^go ' go.mod
-            echo "=== INSTALLED TERRAFORM ==="
             terraform version
-            echo "=== INSTALLED GOLANGCI-LINT ==="
             golangci-lint --version
-            echo "=== AVAILABLE DIRECT GO MODULE UPDATES ==="
-            go list -m -u -f '{{if and (not .Indirect) .Update}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}' all
+            echo "=== BASELINE CHECKS PASSED ==="
+            echo "${BASELINE_PASSED}"
+            echo "=== BASELINE CHECK OUTPUT ==="
+            cat .gemini/check-output.txt
+            echo "=== GOVULNCHECK (ADVISORY) ==="
+            cat .gemini/govulncheck-output.txt
+            echo "=== GIT STATUS ==="
+            git status --short
           } > .gemini/maintenance-context.txt
 
       - name: Run Gemini CLI maintenance
         id: gemini
+        if: steps.gate.outputs.needs_gemini == 'true'
         uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
         env:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
@@ -110,32 +240,35 @@ jobs:
               }
             }
           prompt: |-
-            Follow AGENTS.md and .agents/skills/monthly-maintenance/SKILL.md to perform monthly continual-stabilization maintenance on this repository.
+            Follow AGENTS.md and .agents/skills/monthly-maintenance/SKILL.md to perform targeted continual-stabilization remediation/audit on this repository.
 
-            Read .gemini/maintenance-context.txt for current vs. available toolchain and dependency versions.
+            Read .gemini/maintenance-context.txt and .gemini/check-output.txt for the deterministic toolchain summary and check output.
 
             Additional instructions from workflow_dispatch (if any):
             ${{ inputs.instructions }}
 
             Requirements:
-            1. Update Go toolchain version in go.mod and .go-version if outdated, update Go dependencies with `go get -u ./...` and `go mod tidy`, and update `terraform_version` in .github/workflows/ci.yml if a newer stable Terraform minor series is available.
-            2. Audit changes in the 4 used `google.golang.org/api` packages (`admin/directory/v1`, `groupssettings/v1`, `chromepolicy/v1`, `gmail/v1`) and `github.com/hashicorp/terraform-plugin-sdk/v2`, fixing any compilation errors, lint issues, or deprecations in `internal/provider/` and `internal/provider/mock_server_test.go`.
-            3. Do NOT add new resources, data sources, or features. Do NOT edit `.agents/plans/`. Do NOT run `git commit` or `git push`.
-            4. Run `make fmt`, `make generate`, `make fmtcheck`, `make lint`, and `make test` and fix any issues until all pass.
-            5. End with a concise Markdown summary of every version bump, code change, and verification result for the PR description.
+            1. Go, Terraform, and golangci-lint versions were already resolved and applied deterministically with the configured cooldown. Do NOT change them to newer versions that violate the cooldown.
+            2. Do NOT run `go get -u ./...` (Dependabot manages all Go module updates under its 7-day cooldown). Only touch `go.mod`/`go.sum` if `go mod tidy` or explicit `workflow_dispatch` instructions require it.
+            3. Audit and fix any compilation errors, lint issues, deprecations (across `admin/directory/v1`, `groupssettings/v1`, `chromepolicy/v1`, `gmail/v1`, and `github.com/hashicorp/terraform-plugin-sdk/v2`), mock server drift, or doc diffs reported in `.gemini/check-output.txt`, and address any explicit `workflow_dispatch` instructions.
+            4. Do NOT add new resources, data sources, or features. Do NOT edit `.agents/plans/`. Do NOT run `git commit` or `git push`.
+            5. Run `make fmt`, `make generate`, `make fmtcheck`, `make lint`, and `make test` and fix any issues until all pass.
+            6. End with a concise Markdown summary of every fix, audit finding, and verification result for the PR description.
 
       - name: Clean scratch dir and detect changes
         id: changes
+        shell: bash
         run: |
           rm -rf .gemini
           if [ -n "$(git status --porcelain)" ]; then
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "has_changes=true" >> "${GITHUB_OUTPUT}"
           else
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "has_changes=false" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Verify changes deterministically
-        if: steps.changes.outputs.has_changes == 'true'
+        if: steps.gate.outputs.needs_gemini == 'true'
+        shell: bash
         run: |
           make fmtcheck
           make lint
@@ -160,10 +293,13 @@ jobs:
           commit-message: "fix(maintenance): monthly toolchain and dependency maintenance"
           title: "fix(maintenance): monthly toolchain and dependency maintenance"
           body: |
-            Automated monthly stabilization maintenance generated by Gemini CLI.
+            Automated monthly stabilization maintenance.
 
-            ### Summary
-            ${{ steps.gemini.outputs.summary }}
+            ### Deterministic Toolchain Updates
+            ${{ steps.apply.outputs.toolchain_summary }}
+
+            ### Gemini CLI Remediation / Audit
+            ${{ steps.gemini.outputs.summary || 'Not invoked — deterministic toolchain updates passed all checks cleanly.' }}
 
             ### Verification
-            Deterministic post-run checks passed (`make fmtcheck`, `make lint`, `make generate`, `make test`). This PR is left open for maintainer review.
+            Deterministic checks passed (`make fmtcheck`, `make lint`, `make generate`, `make test`). This PR is left open for maintainer review.
