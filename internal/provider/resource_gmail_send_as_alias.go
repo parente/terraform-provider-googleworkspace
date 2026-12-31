@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -327,8 +328,10 @@ func flattenSmtpMsa(smtpMsa *gmail.SmtpMsa, d *schema.ResourceData) []interface{
 	result["host"] = smtpMsa.Host
 	result["port"] = int(smtpMsa.Port)
 	result["security_mode"] = smtpMsa.SecurityMode
-	result["username"] = configSmtpMsa.Username
-	result["password"] = configSmtpMsa.Password
+	if configSmtpMsa != nil {
+		result["username"] = configSmtpMsa.Username
+		result["password"] = configSmtpMsa.Password
+	}
 
 	return []interface{}{result}
 }
