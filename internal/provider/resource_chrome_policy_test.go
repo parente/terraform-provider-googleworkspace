@@ -20,6 +20,7 @@ func TestResourceChromePolicy_basic(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: testResourceChromePolicyBasicConfig("chrome-basic", 33),
@@ -40,6 +41,7 @@ func TestResourceChromePolicy_typeMessage(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: testResourceChromePolicyTypeMessageConfig("chrome-msg"),
@@ -60,6 +62,7 @@ func TestResourceChromePolicy_update(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: testResourceChromePolicyBasicConfig("chrome-upd", 33),
@@ -95,6 +98,7 @@ func TestResourceChromePolicy_multiple(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: testResourceChromePolicyMultipleConfig("chrome-multi", 33, ".*@example"),

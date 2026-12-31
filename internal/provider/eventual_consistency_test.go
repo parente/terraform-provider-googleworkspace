@@ -35,6 +35,29 @@ func TestConsistencyCheckReachedConsistency(t *testing.T) {
 		t.Errorf("Failed: did not reach consistency (numInserts: %d, currConsistent: %d, etagChanges: %d, timeout: %d)", numInserts, cc.currConsistent, cc.etagChanges, int(cc.timeout.Minutes()))
 	}
 
+	// We've seen 4 consistent responses, but only 2 of the 3 inserts changed the etag
+	// and we haven't reached maxConsistent (15) yet
+	cc.etagChanges = 2
+	cc.currConsistent = 4
+
+	if cc.reachedConsistency(numInserts) {
+		t.Errorf("Failed: reached consistency (numInserts: %d, currConsistent: %d, etagChanges: %d, timeout: %d)", numInserts, cc.currConsistent, cc.etagChanges, int(cc.timeout.Minutes()))
+	}
+
+	// Boundary checks around maxConsistent (5m * 6 / 2 = 15)
+	cc.etagChanges = 2
+	cc.currConsistent = 14
+
+	if cc.reachedConsistency(numInserts) {
+		t.Errorf("Failed: reached consistency below maxConsistent (numInserts: %d, currConsistent: %d, etagChanges: %d, timeout: %d)", numInserts, cc.currConsistent, cc.etagChanges, int(cc.timeout.Minutes()))
+	}
+
+	cc.currConsistent = 15
+
+	if !cc.reachedConsistency(numInserts) {
+		t.Errorf("Failed: did not reach consistency at maxConsistent (numInserts: %d, currConsistent: %d, etagChanges: %d, timeout: %d)", numInserts, cc.currConsistent, cc.etagChanges, int(cc.timeout.Minutes()))
+	}
+
 	// We've seen all the inserts come through, but we haven't had 4 consistent tags yet
 	cc.etagChanges = 3
 	cc.currConsistent = 1

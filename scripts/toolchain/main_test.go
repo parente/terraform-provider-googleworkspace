@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -95,11 +96,31 @@ func TestParseAndCompareSemver(t *testing.T) {
 	if compareSemver(semver{1, 27, 4}, semver{1, 27, 5}) != -1 {
 		t.Error("expected 1.27.4 < 1.27.5")
 	}
+	if compareSemver(semver{1, 27, 5}, semver{1, 27, 4}) != 1 {
+		t.Error("expected 1.27.5 > 1.27.4")
+	}
+	if compareSemver(semver{1, 26, 9}, semver{1, 27, 0}) != -1 {
+		t.Error("expected 1.26.9 < 1.27.0")
+	}
+	if compareSemver(semver{0, 9, 9}, semver{1, 0, 0}) != -1 {
+		t.Error("expected 0.9.9 < 1.0.0")
+	}
 	if compareSemver(semver{1, 27, 5}, semver{1, 27, 5}) != 0 {
 		t.Error("expected 1.27.5 == 1.27.5")
 	}
 	if compareSemver(semver{2, 0, 0}, semver{1, 99, 99}) != 1 {
 		t.Error("expected 2.0.0 > 1.99.99")
+	}
+
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	if !isEligible(now.AddDate(0, 0, -7), now, 7) {
+		t.Error("expected release exactly 7 days old to be eligible")
+	}
+	if isEligible(now.AddDate(0, 0, -7).Add(time.Second), now, 7) {
+		t.Error("expected release 1s newer than 7 days to be ineligible")
+	}
+	if isEligible(time.Time{}, now, 7) {
+		t.Error("expected zero timestamp to be ineligible")
 	}
 }
 
@@ -376,5 +397,123 @@ func TestWriteGithubOutputAndSummary(t *testing.T) {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary missing %q:\n%s", want, summary)
 		}
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestResolveAll_ValidationAndOverrides(t *testing.T) {
+	t.Parallel()
+
+	repo := writeFixtureRepo(t, "1.27.5\n", "module example.com/test\n\ngo 1.27.5\n", sampleCIWorkflow)
+	r := &resolver{
+		httpClient: &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				t.Errorf("unexpected HTTP call to %s", req.URL)
+				return &http.Response{StatusCode: http.StatusInternalServerError, Body: http.NoBody, Request: req}, nil
+			}),
+		},
+	}
+
+	if _, err := r.resolveAll(context.Background(), repo, -1, targetOverrides{}); err == nil {
+		t.Error("expected error for cooldownDays = -1")
+	}
+
+	partials := []targetOverrides{
+		{goVersion: "1.27.5"},
+		{goVersion: "1.27.5", terraformVersion: "1.17.3"},
+		{terraformVersion: "1.17.3", golangciVersion: "v2.16.0"},
+	}
+	for _, ov := range partials {
+		if _, err := r.resolveAll(context.Background(), repo, 7, ov); err == nil {
+			t.Errorf("expected error for partial overrides %+v", ov)
+		}
+	}
+
+	invalids := []targetOverrides{
+		{goVersion: "not-a-semver", terraformVersion: "1.17.3", golangciVersion: "v2.16.0"},
+		{goVersion: "1.27.5", terraformVersion: "1.17.*", golangciVersion: "v2.16.0"},
+		{goVersion: "1.27.5", terraformVersion: "1.17.3", golangciVersion: "bad"},
+	}
+	for _, ov := range invalids {
+		if _, err := r.resolveAll(context.Background(), repo, 7, ov); err == nil {
+			t.Errorf("expected error for invalid overrides %+v", ov)
+		}
+	}
+
+	// Ensure full valid overrides perform zero HTTP requests.
+	r.httpClient = nil
+	got, err := r.resolveAll(context.Background(), repo, 7, targetOverrides{
+		goVersion:            "go1.27.5",
+		goReleaseDate:        "2026-12-08",
+		terraformVersion:     "1.17.3",
+		terraformReleaseDate: "2026-12-02",
+		golangciVersion:      "2.16.0",
+		golangciReleaseDate:  "2026-12-09",
+	})
+	if err != nil {
+		t.Fatalf("resolveAll with full overrides failed: %v", err)
+	}
+	if got.Go.Changed {
+		t.Errorf("expected Go.Changed = false, got %+v", got.Go)
+	}
+	if !got.Terraform.Changed || got.Terraform.Target != "1.17.3" {
+		t.Errorf("expected Terraform changed -> 1.17.3, got %+v", got.Terraform)
+	}
+	if !got.GolangciLint.Changed || got.GolangciLint.Target != "v2.16.0" {
+		t.Errorf("expected golangci-lint changed -> v2.16.0, got %+v", got.GolangciLint)
+	}
+	if !got.HasToolchainUpdates {
+		t.Error("expected HasToolchainUpdates = true")
+	}
+}
+
+func TestRun_EndToEndOfflineOverrides(t *testing.T) {
+	t.Parallel()
+
+	repo := writeFixtureRepo(t, "1.26.0\n", "module example.com/test\n\ngo 1.26.0\n", sampleCIWorkflow)
+	outPath := filepath.Join(t.TempDir(), "github_output")
+	summaryPath := filepath.Join(t.TempDir(), "summary.md")
+
+	var stdout bytes.Buffer
+	err := run([]string{
+		"--repo-root=" + repo,
+		"--cooldown-days=7",
+		"--apply",
+		"--target-go=1.27.5",
+		"--target-terraform=1.17.3",
+		"--target-golangci-lint=v2.16.0",
+		"--go-release-date=2026-12-08",
+		"--github-output=" + outPath,
+		"--summary-file=" + summaryPath,
+		"--json",
+	}, &stdout)
+	if err != nil {
+		t.Fatalf("run error: %v", err)
+	}
+
+	var got result
+	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+		t.Fatalf("invalid JSON stdout %q: %v", stdout.String(), err)
+	}
+	if !got.Go.Changed || !got.Terraform.Changed || !got.GolangciLint.Changed || !got.HasToolchainUpdates {
+		t.Errorf("unexpected run result: %+v", got)
+	}
+
+	dotGo, err := os.ReadFile(filepath.Join(repo, ".go-version"))
+	if err != nil || string(dotGo) != "1.27.5\n" {
+		t.Errorf(".go-version = %q (err %v), want 1.27.5\\n", string(dotGo), err)
+	}
+	summary, err := os.ReadFile(summaryPath)
+	if err != nil || !strings.Contains(string(summary), "released 2026-12-08") {
+		t.Errorf("unexpected summary file %q (err %v)", string(summary), err)
+	}
+	ghOut, err := os.ReadFile(outPath)
+	if err != nil || !strings.Contains(string(ghOut), "target_golangci_lint=v2.16.0\n") {
+		t.Errorf("unexpected github output file %q (err %v)", string(ghOut), err)
 	}
 }
