@@ -1,67 +1,48 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"google.golang.org/api/groupssettings/v1"
 )
 
-func TestAccDataSourceGroupSettings(t *testing.T) {
+func TestDataSourceGroupSettings_basic(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	srv.seedGroupSettings(&groupssettings.Groups{
+		Email:                "settings@example.org",
+		WhoCanJoin:           "INVITED_CAN_JOIN",
+		AllowExternalMembers: "true",
+		IsArchived:           "true",
+	})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testGroupVals := map[string]interface{}{
-		"domainName": domainName,
-		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceGroupSettings(testGroupVals),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_group_settings" "test" {
+  email = "settings@example.org"
+}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					// Check a few of the fields
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "email", Nprintf("%{email}@%{domainName}", testGroupVals)),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "name", testGroupVals["email"].(string)),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "description", ""),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "who_can_join", "CAN_REQUEST_TO_JOIN"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "who_can_view_membership", "ALL_MEMBERS_CAN_VIEW"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "who_can_view_group", "ALL_MEMBERS_CAN_VIEW"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_group_settings.my-group-settings", "allow_external_members", "false"),
+					resource.TestCheckResourceAttr("data.googleworkspace_group_settings.test", "email", "settings@example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_group_settings.test", "who_can_join", "INVITED_CAN_JOIN"),
+					resource.TestCheckResourceAttr("data.googleworkspace_group_settings.test", "allow_external_members", "true"),
+					resource.TestCheckResourceAttr("data.googleworkspace_group_settings.test", "is_archived", "true"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceGroupSettings(testGroupVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
-}
-
-data "googleworkspace_group_settings" "my-group-settings" {
-  email = googleworkspace_group.my-group.email
-}
-`, testGroupVals)
 }

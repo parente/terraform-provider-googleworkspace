@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -6,57 +7,54 @@ package googleworkspace
 import (
 	"fmt"
 	"reflect"
-	"strconv"
 	"testing"
-
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourcePrivileges_basic(t *testing.T) {
+func TestDataSourcePrivileges_basic(t *testing.T) {
 	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	srv := newMockWorkspaceServer(t)
+	srv.seedPrivileges(&directory.Privileges{
+		Items: []*directory.Privilege{
+			{
+				PrivilegeName: "USERS",
+				ServiceId:     "svc-1",
+				ChildPrivileges: []*directory.Privilege{
+					{
+						PrivilegeName: "USERS_RETRIEVE",
+						ServiceId:     "svc-1",
+						IsOuScopable:  true,
+					},
+				},
+			},
+			{
+				PrivilegeName: "GROUPS_RETRIEVE",
+				ServiceId:     "svc-2",
+			},
+		},
+	})
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourcePrivileges(),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_privileges" "test" {}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.googleworkspace_privileges.test", "etag"),
-					resource.TestCheckFunc(testAccResourcePrivilegesCount("data.googleworkspace_privileges.test", "items.#")),
+					resource.TestCheckResourceAttr("data.googleworkspace_privileges.test", "items.#", "3"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourcePrivileges() string {
-	return `
-data "googleworkspace_privileges" "test" {}
-`
-}
-
-func testAccResourcePrivilegesCount(resource, attr string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[resource]
-		if !ok {
-			return fmt.Errorf("%s key not found in state", resource)
-		}
-
-		privCount, err := strconv.Atoi(rs.Primary.Attributes[attr])
-		if err != nil {
-			return err
-		}
-
-		if privCount <= 0 {
-			return fmt.Errorf("%s is less than or equal to zero (%d)", attr, privCount)
-		}
-
-		return nil
-	}
 }
 
 func TestDataSourcePrivileges_flattenAndPrune(t *testing.T) {

@@ -1,48 +1,46 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceDomainAlias(t *testing.T) {
+func TestDataSourceDomainAlias_basic(t *testing.T) {
+	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	srv.seedDomainAlias(&directory.DomainAlias{
+		DomainAliasName:  "alias.example.org",
+		ParentDomainName: "example.org",
+		Verified:         true,
+	})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	domainAlias := fmt.Sprintf("tf-test-%s.com", acctest.RandString(10))
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceDomainAlias(domainName, domainAlias),
-				Check:  resource.TestCheckResourceAttr("data.googleworkspace_domain_alias.my-domain-alias", "domain_alias_name", domainAlias),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_domain_alias" "test" {
+  domain_alias_name = "alias.example.org"
+}
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("data.googleworkspace_domain_alias.test", "domain_alias_name", "alias.example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_domain_alias.test", "parent_domain_name", "example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_domain_alias.test", "verified", "true"),
+				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceDomainAlias(domainName, domainAlias string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_domain_alias" "my-domain-alias" {
-  parent_domain_name = "%s"
-  domain_alias_name  = "%s"
-}
-
-data "googleworkspace_domain_alias" "my-domain-alias" {
-  domain_alias_name = googleworkspace_domain_alias.my-domain-alias.domain_alias_name
-}
-`, domainName, domainAlias)
 }
