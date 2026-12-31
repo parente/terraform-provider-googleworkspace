@@ -1,111 +1,22 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
-	"context"
-	"errors"
 	"fmt"
-	"log"
-	"os"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 )
 
 const testFakeCredentialsPath = "./test-data/fake-creds.json"
-
-// providerFactories are used to instantiate a provider during acceptance testing.
-// The factory function will be invoked for every Terraform CLI command executed
-// to create a provider server to which the CLI can reattach.
-var providerFactories = map[string]func() (*schema.Provider, error){
-	"googleworkspace": func() (*schema.Provider, error) {
-		return New("dev")(), nil
-	},
-}
-
-var credsEnvVars = []string{
-	"GOOGLEWORKSPACE_CREDENTIALS",
-	"GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON",
-	"GOOGLEWORKSPACE_USE_DEFAULT_CREDENTIALS",
-	"GOOGLE_CREDENTIALS",
-}
-
-func getTestCredsFromEnv() string {
-	// Return empty string if GOOGLEWORKSPACE_USE_DEFAULT_CREDENTIALS is set to true.
-	if os.Getenv("GOOGLEWORKSPACE_USE_DEFAULT_CREDENTIALS") == "true" {
-		return ""
-	}
-	return multiEnvSearch(credsEnvVars)
-}
-
-func getTestCustomerFromEnv() string {
-	return os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID")
-}
-
-func getTestImpersonatedUserFromEnv() string {
-	return os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL")
-}
-
-// googleworkspaceTestClient returns a common client
-func googleworkspaceTestClient() (*apiClient, error) {
-	creds := getTestCredsFromEnv()
-	if creds == "" {
-		return nil, fmt.Errorf("set credentials using any of these env variables %v", credsEnvVars)
-	}
-
-	customerId := getTestCustomerFromEnv()
-	if customerId == "" {
-		return nil, fmt.Errorf("set customer id with GOOGLEWORKSPACE_CUSTOMER_ID")
-	}
-
-	impersonatedUser := getTestImpersonatedUserFromEnv()
-	if impersonatedUser == "" {
-		return nil, fmt.Errorf("set customer id with GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL")
-	}
-
-	client := &apiClient{
-		Credentials:           creds,
-		Customer:              customerId,
-		ImpersonatedUserEmail: impersonatedUser,
-	}
-
-	diags := client.loadAndValidate(context.Background())
-	if diags.HasError() {
-		log.Printf("[INFO][SWEEPER_LOG] error loading: %s", diags[0].Summary)
-		return nil, errors.New(diags[0].Summary)
-	}
-
-	return client, nil
-}
 
 func TestProvider(t *testing.T) {
 	if err := New("dev")().InternalValidate(); err != nil {
 		t.Fatalf("err: %s", err)
 	}
-}
-
-// testAccPreCheck ensures at least one of the credentials env variables is set.
-func testAccPreCheck(t *testing.T) {
-	// You can add code here to run prior to any test case execution, for example assertions
-	// about the appropriate environment variables being set are common to see in a pre-check
-	// function.
-
-	if v := multiEnvSearch(credsEnvVars); v == "" {
-		t.Fatalf("One of %s must be set for acceptance tests", strings.Join(credsEnvVars, ", "))
-	}
-}
-
-func multiEnvSearch(ks []string) string {
-	for _, k := range ks {
-		if v := os.Getenv(k); v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 // checkDiags will check to see if any of the diags have type error, and if so, they will return the first
