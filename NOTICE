@@ -1,0 +1,21 @@
+Terraform Provider for Google Workspace (parente/terraform-provider-googleworkspace)
+
+This repository is an independent, continual-stabilization fork of
+hashicorp/terraform-provider-googleworkspace:
+  https://github.com/hashicorp/terraform-provider-googleworkspace
+
+The upstream repository was archived by HashiCorp, Inc. and is no longer
+maintained. The original software is Copyright (c) 2021 HashiCorp, Inc. and
+is licensed under the Mozilla Public License Version 2.0 (MPL-2.0).
+
+Modifications and new files authored in this fork from 2025 onward are
+Copyright (c) 2025-2026 Peter Parente and contributors, and are also licensed
+under the Mozilla Public License Version 2.0 (MPL-2.0). See the LICENSE file
+in this repository for the full license text.
+
+This project is not affiliated with, endorsed by, or supported by
+HashiCorp, Inc. or Google LLC.
+
+Special recognition to Chase and the contributors of
+DeviaVir/terraform-provider-gsuite, which originally inspired the upstream
+provider.
