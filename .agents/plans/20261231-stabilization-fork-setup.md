@@ -105,7 +105,7 @@ flowchart TD
 | Stage 1 | Done | Merged as PR #2 (`ba097cf`). GitHub kept PR numbering from pre-detachment PR #1. |
 | Plan doc | Done | Merged as PR #3. Stored at `.agents/plans/20261231-stabilization-fork-setup.md` (`YYYYMMDD-<name>.md` naming). |
 | Stage 2 | Done | Merged as PR #4 (69 PASS, 0 FAIL, 0 SKIP). New mock tests caught and fixed a latent nil-pointer dereference in `flattenSmtpMsa` during import. |
-| Stage 3 | In Progress | Branch `ci/hardened-ci-and-dependabot` (also fixed 2 minor legacy `misspell`/`unconvert` lint findings). |
-| Stage 4 | Pending | — |
+| Stage 3 | Done | Merged as PR #5. Applied repo settings and branch rulesets via `gh api` (kept `can_approve_pull_request_reviews: true` so GitHub Actions workflows can create PRs). |
+| Stage 4 | In Progress | Branch `ci/release-please` (also fixed README Terraform Registry badge and added CI badge). |
 | Stage 5 | Pending | — |
 | Stage 6 | Pending | — |

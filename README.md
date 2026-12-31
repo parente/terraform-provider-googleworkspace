@@ -1,7 +1,8 @@
 # Terraform Provider Google Workspace
 
-[![Terraform Registry](https://img.shields.io/terraform/v/parente/googleworkspace)](https://registry.terraform.io/providers/parente/googleworkspace/latest)
+[![Terraform Registry](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fregistry.terraform.io%2Fv1%2Fproviders%2Fparente%2Fgoogleworkspace&query=%24.version&prefix=v&label=terraform%20registry&color=7B42BC)](https://registry.terraform.io/providers/parente/googleworkspace/latest)
 [![Releases](https://img.shields.io/github/v/release/parente/terraform-provider-googleworkspace)](https://github.com/parente/terraform-provider-googleworkspace/releases)
+[![CI](https://github.com/parente/terraform-provider-googleworkspace/actions/workflows/ci.yml/badge.svg)](https://github.com/parente/terraform-provider-googleworkspace/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/parente/terraform-provider-googleworkspace)](https://github.com/parente/terraform-provider-googleworkspace/blob/main/LICENSE)
 
 This provider manages domains, users, groups, org units, roles, schemas, Chrome policies, and Gmail send-as aliases in Google Workspace using Terraform.
