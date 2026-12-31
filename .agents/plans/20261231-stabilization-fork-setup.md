@@ -97,7 +97,6 @@ flowchart TD
 
 - Auto-merge `release-please` patch Release PRs once GPG signing and Terraform Registry sync have been verified over several releases.
 - Migrate Gemini CLI authentication from `GEMINI_API_KEY` to short-lived GCP Workload Identity Federation credentials.
-- Run mutation testing against the offline mock test suite to verify assertions catch injected faults.
 
 ## Progress & Deviations Log
 
@@ -111,4 +110,4 @@ flowchart TD
 | Stage 4 | Done | Merged as PR #6 (also fixed README Terraform Registry badge and added CI status badge). |
 | Stage 5 | Done | Merged as PR #8. |
 | Stage 6 | Done | Dependabot activated; PR #10 patched for `oauth2` v0.36.0 `SA1019` deprecation & merged; PR #11 added README Maintainer Runbook & merged; PR #9 rebased & auto-merged cleanly via `Dependabot Auto-Merge`. First `Monthly Maintenance` run `52993502044` succeeded and PR #12 was merged (`a1c03f2`, Go `1.27.5` + indirect updates). PR #13 (`57a7e4a`) added the deterministic 7-day cooldown resolver & conditional Gemini remediation, immediately validated by Dependabot auto-merging PR #14 (`d41e0d5`, 16 updates including indirect modules). Switched repo to squash-only merges (`PR_TITLE` + `COMMIT_MESSAGES`) and documented PR-title release semantics in PR #15 (`5106c44`). Standalone manual release action when ready: rotate GPG signing key, update `GPG_PRIVATE_KEY` / `PASSPHRASE` secrets, set `RELEASE_ENABLED=true`, and merge PR #7 (`v0.8.1`). |
-| Post-setup | Done | Moved `govulncheck` from PR `CI` (`ci.yml`) into a dedicated reporting step in `monthly-maintenance.yml` (monthly cadence aligned with Go updates; surfaced in job summary and PR body with `::warning::` on reachable findings). |
+| Post-setup | Done | Moved `govulncheck` from PR `CI` (`ci.yml`) into a dedicated reporting step in `monthly-maintenance.yml` (PR #16, `fa3f461`). Updated `.goreleaser.yml` with `use_existing_draft: true` and `replace_existing_artifacts: true` (PR #17, `c4d3794`). Added `# Changelog` heading and backfilled `0.8.0` notes in `CHANGELOG.md` (PR #18, `092e29c`). Published `v0.8.1` (GPG-signed, synced on Terraform Registry). Split `release-please.yml` into 3 ordered jobs so draft release tags materialize before GoReleaser and next release PRs wait until publishing completes (PR #20, `c64aa63`). Ran one-off mutation testing (`gremlins v0.10.2` + 10 targeted semantic mutants) and closed identified test gaps in `test/close-mutation-testing-gaps`. |
