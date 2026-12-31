@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.2](https://github.com/parente/terraform-provider-googleworkspace/compare/v0.8.1...v0.8.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **auth:** migrate from deprecated oauth2 CredentialsFromJSON helpers ([9ac9ede](https://github.com/parente/terraform-provider-googleworkspace/commit/9ac9ede9aa56e666a7e3681728f485a701d276f8))
+* delete fields that are set to empty strings ([#133](https://github.com/parente/terraform-provider-googleworkspace/issues/133)) ([082630e](https://github.com/parente/terraform-provider-googleworkspace/commit/082630e6441ee74d709bab21552019a84bfc82f9))
+* **deps:** bump the gomod group across 1 directory with 5 updates ([#9](https://github.com/parente/terraform-provider-googleworkspace/issues/9)) ([fa64ab3](https://github.com/parente/terraform-provider-googleworkspace/commit/fa64ab398f1cf60f40519a1a5b857e63779c2bd3))
+* **deps:** bump the gomod group with 16 updates ([#14](https://github.com/parente/terraform-provider-googleworkspace/issues/14)) ([d41e0d5](https://github.com/parente/terraform-provider-googleworkspace/commit/d41e0d5776de6c99aa8f2b0c5ff751cff6acb1bb))
+* **deps:** bump the gomod-security group across 1 directory with 7 updates ([a97b2c9](https://github.com/parente/terraform-provider-googleworkspace/commit/a97b2c9535e6239522d5605630f545da3f4c7178))
+* **deps:** bump the gomod-security group across 1 directory with 7 updates ([6d8f4ea](https://github.com/parente/terraform-provider-googleworkspace/commit/6d8f4eabead02c3fcd44575a50ea5b81a54d22df))
+* **gmail:** guard against nil smtp_msa config during import ([f4aa6e5](https://github.com/parente/terraform-provider-googleworkspace/commit/f4aa6e55a5ffbc95e0f460d60e2ffcece0cb60d6))
+* **maintenance:** monthly toolchain and dependency maintenance ([a1c03f2](https://github.com/parente/terraform-provider-googleworkspace/commit/a1c03f27875909a41ba5e9eae29b8eca289ce1d8))
+* **maintenance:** monthly toolchain and dependency maintenance ([e0d3ff2](https://github.com/parente/terraform-provider-googleworkspace/commit/e0d3ff29fc5807fdae53c21c7bdaefab4aef7ffc))
+
 ## [0.8.1](https://github.com/parente/terraform-provider-googleworkspace/compare/v0.8.0...v0.8.1) (2026-12-31)
 
 
