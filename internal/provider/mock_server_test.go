@@ -342,7 +342,6 @@ func defaultGroupSettings(email string) *groupssettings.Groups {
 		AllowExternalMembers:                    "false",
 		WhoCanPostMessage:                       "ALL_MEMBERS_CAN_POST",
 		AllowWebPosting:                         "true",
-		PrimaryLanguage:                         "en",
 		IsArchived:                              "false",
 		ArchiveOnly:                             "false",
 		MessageModerationLevel:                  "MODERATE_NONE",
@@ -1151,7 +1150,7 @@ func (s *mockWorkspaceServer) serveUsers(w http.ResponseWriter, r *http.Request,
 			cp.Id = u.Id
 			cp.Password = ""
 			cp.HashFunction = ""
-			if cp.Name != nil && cp.Name.FullName == "" {
+			if cp.Name != nil && (cp.Name.GivenName != "" || cp.Name.FamilyName != "") {
 				cp.Name.FullName = strings.TrimSpace(cp.Name.GivenName + " " + cp.Name.FamilyName)
 			}
 			cp.Etag = s.nextEtagLocked()
