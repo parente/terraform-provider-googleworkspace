@@ -120,6 +120,11 @@ resource "googleworkspace_schema" "birthday" {
   }
 }
 
+resource "googleworkspace_org_unit" "test" {
+  name                 = "admins"
+  parent_org_unit_path = "/"
+}
+
 resource "googleworkspace_user" "test" {
   primary_email = "admin@example.org"
   password      = "secretpassword"
@@ -143,6 +148,7 @@ resource "googleworkspace_user" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "is_admin", "true"),
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "aliases.#", "2"),
+					resource.TestCheckResourceAttr("googleworkspace_user.test", "org_unit_path", "/"),
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "custom_schemas.#", "1"),
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "custom_schemas.0.schema_name", "birthday"),
 				),
@@ -168,11 +174,17 @@ resource "googleworkspace_schema" "birthday" {
   }
 }
 
+resource "googleworkspace_org_unit" "test" {
+  name                 = "admins"
+  parent_org_unit_path = "/"
+}
+
 resource "googleworkspace_user" "test" {
   primary_email = "admin@example.org"
   password      = "secretpassword"
   is_admin      = false
   aliases       = ["alias1@example.org"]
+  org_unit_path = googleworkspace_org_unit.test.org_unit_path
 
   name {
     family_name = "Admin"
@@ -191,6 +203,7 @@ resource "googleworkspace_user" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "is_admin", "false"),
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "aliases.#", "1"),
+					resource.TestCheckResourceAttr("googleworkspace_user.test", "org_unit_path", "/admins"),
 					resource.TestCheckResourceAttr("googleworkspace_user.test", "name.0.full_name", "Former Admin"),
 				),
 			},

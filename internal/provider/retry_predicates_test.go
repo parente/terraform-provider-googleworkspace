@@ -1,9 +1,11 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
+	"errors"
 	"strconv"
 	"testing"
 
@@ -36,6 +38,27 @@ func TestIsCommonRetryableErrorCode_otherError(t *testing.T) {
 	if isRetryable {
 		t.Errorf("Error incorrectly detected as retryable")
 	}
+	if retryable, _ := isCommonRetryableErrorCode(errors.New("plain error")); retryable {
+		t.Errorf("Non-googleapi error incorrectly detected as retryable")
+	}
+}
+
+func TestIsCommonRetryableErrorCode_loginRequired(t *testing.T) {
+	retryable, _ := isCommonRetryableErrorCode(&googleapi.Error{
+		Code: 401,
+		Body: "Login Required",
+	})
+	if !retryable {
+		t.Errorf("401 Login Required not detected as retryable")
+	}
+
+	retryable, _ = isCommonRetryableErrorCode(&googleapi.Error{
+		Code: 401,
+		Body: "Invalid Credentials",
+	})
+	if retryable {
+		t.Errorf("401 Invalid Credentials incorrectly detected as retryable")
+	}
 }
 
 func TestIsOperationReadQuotaError_quotaExceeded(t *testing.T) {
@@ -46,6 +69,24 @@ func TestIsOperationReadQuotaError_quotaExceeded(t *testing.T) {
 	isRetryable, _ := isRateLimitExceeded(&err)
 	if !isRetryable {
 		t.Errorf("Error not detected as retryable")
+	}
+}
+
+func TestIsOperationReadQuotaError_nonRetryable(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{"403 without quotaExceeded", &googleapi.Error{Code: 403, Body: "Forbidden"}},
+		{"404", &googleapi.Error{Code: 404, Body: "Not Found"}},
+		{"non-googleapi error", errors.New("plain error")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if retryable, _ := isRateLimitExceeded(tc.err); retryable {
+				t.Errorf("%s incorrectly detected as rate limit error", tc.name)
+			}
+		})
 	}
 }
 
