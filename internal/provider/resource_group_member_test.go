@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
 func TestResourceGroupMember_basicAndUpdate(t *testing.T) {
@@ -18,6 +19,7 @@ func TestResourceGroupMember_basicAndUpdate(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -75,6 +77,27 @@ resource "googleworkspace_group_member" "test" {
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"etag"},
+			},
+			{
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+resource "googleworkspace_group" "test" {
+  email = "team@example.org"
+}
+`, testCustomerID),
+				Check: func(s *terraform.State) error {
+					rs, ok := s.RootModule().Resources["googleworkspace_group.test"]
+					if !ok {
+						return fmt.Errorf("can't find group resource: googleworkspace_group.test")
+					}
+					if count := srv.groupMemberCount(rs.Primary.ID); count != 0 {
+						return fmt.Errorf("expected 0 group members after removing resource, got %d", count)
+					}
+					return nil
+				},
 			},
 		},
 	})

@@ -21,6 +21,7 @@ func TestResourceRoleAssignment_basic(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -69,6 +70,7 @@ func TestResourceRoleAssignment_orgUnitInvalid(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -103,6 +105,7 @@ func TestResourceRoleAssignment_orgUnit(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

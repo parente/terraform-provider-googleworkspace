@@ -19,6 +19,7 @@ func TestResourceUser_basicAndImport(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -66,6 +67,7 @@ func TestResourceUser_noPassword(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -95,6 +97,7 @@ func TestResourceUser_aliasesAdminAndCustomSchemas(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

@@ -18,6 +18,7 @@ func TestResourceSchema_basic(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`
@@ -56,6 +57,7 @@ func TestResourceSchema_fullAndUpdate(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

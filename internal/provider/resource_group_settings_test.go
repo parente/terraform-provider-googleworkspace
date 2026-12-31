@@ -18,6 +18,7 @@ func TestResourceGroupSettings_basicAndUpdate(t *testing.T) {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProviderFactories: newMockProviderFactories(srv),
+		CheckDestroy:      srv.checkDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf(`

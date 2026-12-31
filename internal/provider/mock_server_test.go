@@ -21,6 +21,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 	directory "google.golang.org/api/admin/directory/v1"
 	"google.golang.org/api/chromepolicy/v1"
 	"google.golang.org/api/gmail/v1"
@@ -474,6 +475,103 @@ func (s *mockWorkspaceServer) hasChromePolicy(orgUnitID, schemaName string) bool
 	}
 	_, exists := policies[schemaName]
 	return exists
+}
+
+func (s *mockWorkspaceServer) deleteGroup(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.groups, id)
+	delete(s.groupMembers, id)
+	delete(s.groupDerivedMembers, id)
+}
+
+func (s *mockWorkspaceServer) groupMemberCount(groupID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := groupID
+	if g := s.findGroupLocked(groupID); g != nil {
+		key = g.Id
+	}
+	return len(s.groupMembers[key])
+}
+
+func (s *mockWorkspaceServer) checkDestroyed(state *terraform.State) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for name, rs := range state.RootModule().Resources {
+		if rs.Primary == nil || strings.HasPrefix(name, "data.") {
+			continue
+		}
+		switch rs.Type {
+		case "googleworkspace_domain":
+			if _, ok := s.domains[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_domain_alias":
+			if _, ok := s.domainAliases[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_group":
+			if _, ok := s.groups[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_group_member":
+			groupID := rs.Primary.Attributes["group_id"]
+			if g := s.findGroupLocked(groupID); g != nil {
+				groupID = g.Id
+			}
+			email := rs.Primary.Attributes["email"]
+			memberID := rs.Primary.Attributes["member_id"]
+			for _, m := range s.groupMembers[groupID] {
+				if (memberID != "" && m.Id == memberID) || (email != "" && strings.EqualFold(m.Email, email)) {
+					return fmt.Errorf("%s (%s) still exists in group %s", name, rs.Primary.ID, groupID)
+				}
+			}
+		case "googleworkspace_group_members":
+			groupID := rs.Primary.Attributes["group_id"]
+			if g := s.findGroupLocked(groupID); g != nil {
+				groupID = g.Id
+			}
+			if len(s.groupMembers[groupID]) > 0 {
+				return fmt.Errorf("%s (%s) still has %d members in mock server", name, rs.Primary.ID, len(s.groupMembers[groupID]))
+			}
+		case "googleworkspace_group_settings":
+			// State-only delete in groupssettings/v1; parent group is checked above.
+		case "googleworkspace_org_unit":
+			if _, ok := s.orgUnits[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_role":
+			if _, ok := s.roles[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_role_assignment":
+			if _, ok := s.roleAssignments[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_schema":
+			if _, ok := s.schemas[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_user":
+			if _, ok := s.users[rs.Primary.ID]; ok {
+				return fmt.Errorf("%s (%s) still exists in mock server", name, rs.Primary.ID)
+			}
+		case "googleworkspace_chrome_policy":
+			target := "orgunits/" + strings.TrimPrefix(rs.Primary.Attributes["org_unit_id"], "id:")
+			if len(s.chromePolicies[target]) > 0 {
+				return fmt.Errorf("%s (%s) still has %d chrome policies in mock server", name, target, len(s.chromePolicies[target]))
+			}
+		case "googleworkspace_gmail_send_as_alias":
+			primary := rs.Primary.Attributes["primary_email"]
+			sendAs := rs.Primary.Attributes["send_as_email"]
+			if _, ok := s.sendAsAliases[primary][sendAs]; ok {
+				return fmt.Errorf("%s (%s/%s) still exists in mock server", name, primary, sendAs)
+			}
+		}
+	}
+	return nil
 }
 
 func (s *mockWorkspaceServer) serveHTTP(w http.ResponseWriter, r *http.Request) {
