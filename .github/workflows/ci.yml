@@ -62,6 +62,8 @@ jobs:
         run: |
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in docs after 'make generate'. Run 'make generate' and commit."; exit 1)
+      - name: Validate documentation frontmatter and schema
+        run: go run github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs validate
 
   test:
     name: Unit Tests

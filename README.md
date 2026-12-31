@@ -46,7 +46,7 @@ terraform state replace-provider hashicorp/googleworkspace parente/googleworkspa
 terraform init -upgrade
 ```
 
-See the [upgrade guide](docs/guides/upgrade_guide.md) for additional details.
+See the [migration guide](docs/guides/migration_guide.md) for additional details.
 
 ## Development
 

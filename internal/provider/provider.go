@@ -59,11 +59,12 @@ func newWithTestTransport(version string, rt http.RoundTripper) func() *schema.P
 		p := &schema.Provider{
 			Schema: map[string]*schema.Schema{
 				"access_token": {
-					Description: "A temporary [OAuth 2.0 access token] obtained from " +
+					Description: "A temporary [OAuth 2.0 access token](https://developers.google.com/identity/protocols/oauth2) obtained from " +
 						"the Google Authorization server, i.e. the `Authorization: Bearer` token used to " +
-						"authenticate HTTP requests to Google Admin SDK APIs. This is an alternative to `credentials`, " +
-						"and ignores the `oauth_scopes` field. If both are specified, `access_token` will be " +
-						"used over the `credentials` field.",
+						"authenticate HTTP requests to Google Admin SDK APIs. Can also be set via the " +
+						"`GOOGLE_OAUTH_ACCESS_TOKEN` environment variable. This is an alternative to `credentials`, " +
+						"and ignores `oauth_scopes` unless `impersonated_user_email` and `service_account` are also configured. " +
+						"If both are specified, `access_token` will be used over the `credentials` field.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLE_OAUTH_ACCESS_TOKEN",
@@ -72,9 +73,10 @@ func newWithTestTransport(version string, rt http.RoundTripper) func() *schema.P
 				},
 
 				"credentials": {
-					Description: "Either the path to or the contents of a service account key file in JSON format " +
-						"(you can manage key files using the Cloud Console). If not provided, the application default " +
-						"credentials will be used.",
+					Description: "Either the path to or the contents of a Google credentials file in JSON format " +
+						"(supports standard Google credential types such as service account, authorized user, and external account). " +
+						"Can also be set via the `GOOGLEWORKSPACE_CREDENTIALS`, `GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON`, or " +
+						"`GOOGLE_CREDENTIALS` environment variables. If not provided, Application Default Credentials will be used.",
 					Type:     schema.TypeString,
 					Optional: true,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
@@ -87,7 +89,8 @@ func newWithTestTransport(version string, rt http.RoundTripper) func() *schema.P
 
 				"customer_id": {
 					Description: "The customer id provided with your Google Workspace subscription. It is found " +
-						"in the admin console under Account Settings.",
+						"in the admin console under Account Settings. Required via either configuration or the " +
+						"`GOOGLEWORKSPACE_CUSTOMER_ID` environment variable.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_CUSTOMER_ID",
@@ -97,7 +100,8 @@ func newWithTestTransport(version string, rt http.RoundTripper) func() *schema.P
 
 				"impersonated_user_email": {
 					Description: "The impersonated user's email with access to the Admin APIs can access the Admin SDK Directory API. " +
-						"`impersonated_user_email` is required for all services except group and user management.",
+						"`impersonated_user_email` is required for all services except group and user management. " +
+						"Can also be set via the `GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL` environment variable.",
 					Type: schema.TypeString,
 					DefaultFunc: schema.MultiEnvDefaultFunc([]string{
 						"GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL",

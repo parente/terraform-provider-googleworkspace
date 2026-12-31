@@ -1,14 +1,12 @@
 ---
-layout: ""
 page_title: "Google Workspace Provider"
-subcategory: ""
 description: |-
-The Google Workspace provider provides resources to interact with Google Workspace.
+  The Google Workspace provider provides resources to interact with Google Workspace.
 ---
 
 # Google Workspace Provider
 
-  The Google Workspace provider provides resources to interact with Google Workspace.
+The Google Workspace provider provides resources to interact with Google Workspace.
 
 ## Example Usage
 
@@ -51,7 +49,8 @@ provider "googleworkspace" {
 ```
 
 ## Authorization
-This provider uses [Admin SDK](https://developers.google.com/admin-sdk) API methods to manage resources on a Workspace customer domain. There are multiple ways to set up proper authorization for a service account:
+
+This provider uses the Google Workspace [Admin SDK Directory](https://developers.google.com/admin-sdk/directory), Groups Settings, Chrome Policy, and Gmail APIs to manage resources on a Workspace customer domain. There are multiple ways to set up proper authorization for a service account:
 
 * Enable [domain-wide delegation](#using-domain-wide-delegation) to impersonate a user that has super administrator privileges. You cannot directly grant super administrator privileges to service accounts.
 
@@ -67,7 +66,7 @@ Terraform uses a GCP service account to manage resources created by the provider
 
 1. Follow the instructions in the [create service account and credentials documentation](https://developers.google.com/admin-sdk/directory/v1/guides/delegation#create_the_service_account_and_credentials).
 2. Save the json file containing your service account key credentials locally and set the `GOOGLEWORKSPACE_CREDENTIALS` environment variable to the path of that file. Terraform will now use that key for authentication.
-   * Other environment variable options include: `GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON` or `GOOGLE_CREDENTIALS` (>= 0.2.0)
+   * Other environment variable options include: `GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON` or `GOOGLE_CREDENTIALS`.
 
 #### Configuring the Service Account's granted scopes in Google Workspace
 
@@ -86,7 +85,7 @@ The provider can be configured with an `oauth_scopes` field containing a list of
 
 The scopes declared in the provider's configuration need to match, or be a subset of, the scopes granted to the service account. If a provider is configured with scopes the service account isn't granted to use, the provider will receive a `401 Unauthorized` response when it requests an access token.
 
-->It's recommended to include `oauth_scopes` in your provider configuration to make the requested scopes explicit and easier to debug issues.
+-> It's recommended to include `oauth_scopes` in your provider configuration to make the requested scopes explicit and easier to debug issues.
 
 
 #### Impersonating a Google Workspace User
@@ -100,7 +99,7 @@ You do not need to set up domain-wide delegation if you are granting more specif
 
 To do this it's recommended that you create a custom admin role(s) with the Admin API privileges you need, as [pre-built administrator roles](https://support.google.com/a/answer/2405986) might not cover your use case.
 
-~> Some resources controlled via this provider can only be managed by a Super Admin, so user impersonation is necessary in those cases. For instance, [Admin Roles can only managed via the console or API by a Super Admin](https://support.google.com/a/answer/2406043?hl=en). Also, access to some API endpoints may not be possible to grant as privileges in custom roles. 
+~> Some resources controlled via this provider can only be managed by a Super Admin, so user impersonation is necessary in those cases. For instance, [Admin Roles can only be managed via the console or API by a Super Admin](https://support.google.com/a/answer/2406043?hl=en). Also, access to some API endpoints may not be possible to grant as privileges in custom roles.
 
 When using gcloud locally, you can provide the required scopes for ADC login by adding the `--scopes` parameter to [`gcloud auth application-default login`](https://cloud.google.com/sdk/gcloud/reference/auth/application-default/login). For example, you can [provide additional scopes](https://cloud.google.com/sdk/gcloud/reference/beta/compute/instances/set-scopes) on Compute Engine. You can do this to configure access for both service accounts and end users.
 
@@ -110,7 +109,7 @@ provider "googleworkspace" {
 }
 ```
 
-The approach outlined above does not work on Cloud Build because it does not (yet) support specifying additional scopes for service account tokens accessible during builds. Other pipeline setups use the `google_service_account_access_token` to impersonate a service account. This allows them to use a single identity regardless of who is initiating the execution. For these cases, set the `access_token` parameter to the appropriate credentials.
+The approach outlined above does not work on Cloud Build because it does not (yet) support specifying additional scopes for service account tokens accessible during builds. Other pipeline setups use the `google_service_account_access_token` to impersonate a service account. This allows them to use a single identity regardless of who is initiating the execution. For these cases, set the `access_token` parameter (or the `GOOGLE_OAUTH_ACCESS_TOKEN` environment variable) to the appropriate credentials. If you combine `access_token` with `impersonated_user_email`, you must also set `service_account` (requiring the GCP role `Service Account Token Creator`).
 
 ```terraform
 provider "googleworkspace" {
@@ -132,9 +131,9 @@ This provider is licensed under the Mozilla Public License Version 2.0 (MPL-2.0)
 
 ### Optional
 
-- `access_token` (String) A temporary [OAuth 2.0 access token] obtained from the Google Authorization server, i.e. the `Authorization: Bearer` token used to authenticate HTTP requests to Google Admin SDK APIs. This is an alternative to `credentials`, and ignores the `oauth_scopes` field. If both are specified, `access_token` will be used over the `credentials` field.
-- `credentials` (String) Either the path to or the contents of a service account key file in JSON format (you can manage key files using the Cloud Console). If not provided, the application default credentials will be used.
-- `customer_id` (String) The customer id provided with your Google Workspace subscription. It is found in the admin console under Account Settings.
-- `impersonated_user_email` (String) The impersonated user's email with access to the Admin APIs can access the Admin SDK Directory API. `impersonated_user_email` is required for all services except group and user management.
+- `access_token` (String) A temporary [OAuth 2.0 access token](https://developers.google.com/identity/protocols/oauth2) obtained from the Google Authorization server, i.e. the `Authorization: Bearer` token used to authenticate HTTP requests to Google Admin SDK APIs. Can also be set via the `GOOGLE_OAUTH_ACCESS_TOKEN` environment variable. This is an alternative to `credentials`, and ignores `oauth_scopes` unless `impersonated_user_email` and `service_account` are also configured. If both are specified, `access_token` will be used over the `credentials` field.
+- `credentials` (String) Either the path to or the contents of a Google credentials file in JSON format (supports standard Google credential types such as service account, authorized user, and external account). Can also be set via the `GOOGLEWORKSPACE_CREDENTIALS`, `GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON`, or `GOOGLE_CREDENTIALS` environment variables. If not provided, Application Default Credentials will be used.
+- `customer_id` (String) The customer id provided with your Google Workspace subscription. It is found in the admin console under Account Settings. Required via either configuration or the `GOOGLEWORKSPACE_CUSTOMER_ID` environment variable.
+- `impersonated_user_email` (String) The impersonated user's email with access to the Admin APIs can access the Admin SDK Directory API. `impersonated_user_email` is required for all services except group and user management. Can also be set via the `GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL` environment variable.
 - `oauth_scopes` (List of String) The list of the scopes required for your application (for a list of possible scopes, see [Authorize requests](https://developers.google.com/admin-sdk/directory/v1/guides/authorizing))
 - `service_account` (String) The service account used to create the provided `access_token` if authenticating using the `access_token` method and needing to impersonate a user. This service account will require the GCP role `Service Account Token Creator` if needing to impersonate a user.

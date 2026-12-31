@@ -12,7 +12,7 @@
 
 - `main.go` — provider binary entry point and `go:generate` directives (`terraform fmt` + `tfplugindocs`).
 - `internal/provider/` — provider config, resources, data sources, transports, and offline unit tests (`mock_server_test.go`).
-- `templates/` — `tfplugindocs` templates (`index.md.tmpl`, `guides/upgrade_guide.md`).
+- `templates/` — `tfplugindocs` templates (`index.md.tmpl`, `guides/migration_guide.md`).
 - `examples/` — Terraform and import examples embedded into docs (keep MPL-2.0 headers here).
 - `docs/` — **generated** registry docs (never hand-edit; regenerate with `make generate`).
 - `scripts/` — `gofmtcheck.sh`, `strip-doc-headers.go` (strips copyright headers only inside fenced code blocks in `docs/`), and `toolchain/` (cooldown-aware Go/Terraform/`golangci-lint` version resolver).
