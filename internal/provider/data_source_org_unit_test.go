@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -7,72 +8,71 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceOrgUnit_withOrgUnitId(t *testing.T) {
+func TestDataSourceOrgUnit_withOrgUnitID(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
+	ou := srv.seedOrgUnit(&directory.OrgUnit{
+		Name:              "engineering",
+		Description:       "Engineering OU",
+		ParentOrgUnitPath: "/",
+	})
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceOrgUnit_withOrgUnitId(ouName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_org_unit" "test" {
+  org_unit_id = %q
+}
+`, testCustomerID, ou.OrgUnitId),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_org_unit.my-new-org-unit", "name", ouName),
+					resource.TestCheckResourceAttr("data.googleworkspace_org_unit.test", "org_unit_id", ou.OrgUnitId),
+					resource.TestCheckResourceAttr("data.googleworkspace_org_unit.test", "name", "engineering"),
+					resource.TestCheckResourceAttr("data.googleworkspace_org_unit.test", "org_unit_path", "/engineering"),
 				),
 			},
 		},
 	})
 }
 
-func TestAccDataSourceOrgUnit_withOrgUnitPath(t *testing.T) {
+func TestDataSourceOrgUnit_withOrgUnitPath(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
+	ou := srv.seedOrgUnit(&directory.OrgUnit{
+		Name:              "sales",
+		Description:       "Sales OU",
+		ParentOrgUnitPath: "/",
+	})
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceOrgUnit_withOrgUnitPath(ouName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_org_unit" "test" {
+  org_unit_path = "/sales"
+}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_org_unit.my-new-org-unit", "name", ouName),
+					resource.TestCheckResourceAttr("data.googleworkspace_org_unit.test", "org_unit_id", ou.OrgUnitId),
+					resource.TestCheckResourceAttr("data.googleworkspace_org_unit.test", "name", "sales"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceOrgUnit_withOrgUnitId(ouName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_org_unit" "my-new-org-unit" {
-  name = "%s"
-  parent_org_unit_path = "/"
-}
-
-data "googleworkspace_org_unit" "my-new-org-unit" {
-  org_unit_id = googleworkspace_org_unit.my-new-org-unit.id
-}
-`, ouName)
-}
-
-func testAccDataSourceOrgUnit_withOrgUnitPath(ouName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_org_unit" "my-new-org-unit" {
-  name = "%s"
-  parent_org_unit_path = "/"
-}
-
-data "googleworkspace_org_unit" "my-new-org-unit" {
-  org_unit_path = googleworkspace_org_unit.my-new-org-unit.org_unit_path
-}
-`, ouName)
 }

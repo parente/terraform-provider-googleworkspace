@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -13,8 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 )
 
+var retryContextFunc = retry.RetryContext
+
 func retryTimeDuration(ctx context.Context, duration time.Duration, retryFunc func() error) error {
-	return retry.RetryContext(ctx, duration, func() *retry.RetryError {
+	return retryContextFunc(ctx, duration, func() *retry.RetryError {
 		err := retryFunc()
 
 		if err == nil {

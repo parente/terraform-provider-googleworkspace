@@ -1,20 +1,25 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"context"
-	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/diag"
-	googleoauth "golang.org/x/oauth2/google"
-
-	"google.golang.org/api/iamcredentials/v1"
-	"google.golang.org/api/option"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
 
 func TestConfigLoadAndValidate_credsInvalidJSON(t *testing.T) {
 	config := &apiClient{
@@ -59,33 +64,6 @@ func TestConfigLoadAndValidate_credsFromFile(t *testing.T) {
 	}
 }
 
-func TestAccConfigLoadAndValidate_credsFromEnv(t *testing.T) {
-	if os.Getenv("TF_ACC") == "" {
-		t.Skipf("Network access not allowed; use TF_ACC=1 to enable")
-	}
-
-	testAccPreCheck(t)
-
-	creds := getTestCredsFromEnv()
-	config := &apiClient{
-		Credentials:           creds,
-		Customer:              os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID"),
-		ImpersonatedUserEmail: os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL"),
-	}
-
-	diags := config.loadAndValidate(context.Background())
-	err := checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-
-	diags = checkValidCreds(config)
-	err = checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-}
-
 func TestConfigLoadAndValidate_credsNoImpersonation(t *testing.T) {
 	config := &apiClient{
 		Credentials: testFakeCredentialsPath,
@@ -122,9 +100,17 @@ func TestConfigOauthScopes_custom(t *testing.T) {
 func TestConfigLoadAndValidate_accessTokenInvalid(t *testing.T) {
 	config := &apiClient{
 		AccessToken:           "abcdefghijklmnopqrstuvwxyz",
-		Customer:              os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID"),
-		ImpersonatedUserEmail: os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL"),
+		Customer:              "C0123456",
+		ImpersonatedUserEmail: "admin@example.com",
 		ClientScopes:          []string{"https://www.googleapis.com/auth/admin.directory.domain"},
+		testTransport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusUnauthorized,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(`{"error":{"code":401,"message":"Invalid Credentials"}}`)),
+				Request:    req,
+			}, nil
+		}),
 	}
 
 	config.loadAndValidate(context.Background())
@@ -132,113 +118,6 @@ func TestConfigLoadAndValidate_accessTokenInvalid(t *testing.T) {
 	err := checkDiags(diags)
 	if err == nil {
 		t.Fatalf("expected error, but got nil")
-	}
-}
-
-func TestConfigLoadAndValidate_accessToken(t *testing.T) {
-	if os.Getenv("TF_ACC") == "" {
-		t.Skipf("Network access not allowed; use TF_ACC=1 to enable")
-	}
-
-	testAccPreCheck(t)
-
-	creds := getTestCredsFromEnv()
-	gcpConfig := &apiClient{
-		Credentials:  creds,
-		ClientScopes: []string{"https://www.googleapis.com/auth/cloud-platform"},
-	}
-
-	diags := gcpConfig.loadAndValidate(context.Background())
-	err := checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-
-	iamCredsService, err := iamcredentials.NewService(context.Background(), option.WithHTTPClient(gcpConfig.client))
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-	serviceAccount := fmt.Sprintf("projects/-/serviceAccounts/%s", os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_SERVICE_ACCOUNT"))
-	tokenRequest := &iamcredentials.GenerateAccessTokenRequest{
-		Lifetime: "300s",
-		Scope:    []string{"https://www.googleapis.com/auth/cloud-platform"},
-	}
-	at, err := iamCredsService.Projects.ServiceAccounts.GenerateAccessToken(serviceAccount, tokenRequest).Do()
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-
-	config := &apiClient{
-		AccessToken:           at.AccessToken,
-		Customer:              os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID"),
-		ImpersonatedUserEmail: os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL"),
-		ServiceAccount:        os.Getenv("GOOGLEWORKSPACE_IMPERSONATED_SERVICE_ACCOUNT"),
-	}
-
-	diags = config.loadAndValidate(context.Background())
-	err = checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-
-	diags = checkValidCreds(config)
-	err = checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-}
-
-// TestConfigLoadAndValidate_accessTokenOnly covers a scenario where:
-// 1. A service account is given an Admin Role in Google Workspace directly (no impersonation used in this test)
-// 2. That role gives it Admin API privileges to query the groups endpoint of the Admin API - `Groups Admin role`
-// The provider will then only need to be configured with the customer ID and an access token for that service account
-func TestConfigLoadAndValidate_accessTokenOnly(t *testing.T) {
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("Network access not allowed; use TF_ACC=1 to enable")
-	}
-
-	testAccPreCheck(t)
-
-	// Get access token for the service account
-	// --- Use service account credentials to request the access token
-	// --- Request the `/auth/admin.directory.group` scope as it matches privileges in the Groups Admin role
-	credsFile := getTestCredsFromEnv()
-
-	contents, _, err := pathOrContents(credsFile)
-	if err != nil {
-		t.Fatalf("could not get credentials: %s", err.Error())
-	}
-
-	credParams := googleoauth.CredentialsParams{
-		Scopes: []string{"https://www.googleapis.com/auth/admin.directory.group"},
-	}
-
-	creds, err := googleoauth.CredentialsFromJSONWithParams(context.Background(), []byte(contents), credParams)
-	if err != nil {
-		t.Fatalf("could not get oauth2 credentials: %s", err.Error())
-	}
-
-	at, err := creds.TokenSource.Token()
-	if err != nil {
-		t.Fatalf("could not get token from oauth2 credentials: %s", err.Error())
-	}
-
-	// Configure the provider with the scoped access token from above + the customer ID
-	config := &apiClient{
-		AccessToken: at.AccessToken,
-		Customer:    os.Getenv("GOOGLEWORKSPACE_CUSTOMER_ID"),
-	}
-
-	diags := config.loadAndValidate(context.Background())
-	err = checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-
-	diags = checkValidCredsGroupAdmin(config)
-	err = checkDiags(diags)
-	if err != nil {
-		t.Fatal(err.Error())
 	}
 }
 
@@ -251,25 +130,6 @@ func checkValidCreds(config *apiClient) diag.Diagnostics {
 	}
 
 	_, err := directoryService.Customers.Get(config.Customer).Do()
-	if err != nil {
-		return diag.FromErr(err)
-	}
-
-	return diags
-}
-
-// checkValidCredsGroupAdmin makes an arbitary API call to check the auth is set correctly.
-// It makes a groups-related API call, to be used when testing auth relted to service accounts
-// given the Group Admin role directly (no impersonisation done during the auth)
-func checkValidCredsGroupAdmin(config *apiClient) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	directoryService, diags := config.NewDirectoryService()
-	if diags.HasError() {
-		return diags
-	}
-	groupsService := directoryService.Groups
-	_, err := groupsService.List().Customer(config.Customer).Do()
 	if err != nil {
 		return diag.FromErr(err)
 	}

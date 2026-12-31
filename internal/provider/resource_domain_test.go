@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -7,34 +8,37 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 )
 
-func TestAccResourceDomain(t *testing.T) {
-	domainName := fmt.Sprintf("tf-test-%s.com", acctest.RandString(10))
+func TestResourceDomain_basic(t *testing.T) {
+	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	srv := newMockWorkspaceServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceDomain(domainName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+resource "googleworkspace_domain" "test" {
+  domain_name = "example.org"
+}
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_domain.test", "domain_name", "example.org"),
+					resource.TestCheckResourceAttr("googleworkspace_domain.test", "verified", "true"),
+				),
 			},
 			{
-				ResourceName:            "googleworkspace_domain.my-domain",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
+				ResourceName:      "googleworkspace_domain.test",
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 		},
 	})
-}
-
-func testAccResourceDomain(domainName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_domain" "my-domain" {
-  domain_name = "%s"
-}
-`, domainName)
 }

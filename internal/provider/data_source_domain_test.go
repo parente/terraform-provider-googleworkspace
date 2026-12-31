@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -7,33 +8,39 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceDomain(t *testing.T) {
-	domainName := fmt.Sprintf("tf-test-%s.com", acctest.RandString(10))
+func TestDataSourceDomain_basic(t *testing.T) {
+	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	srv := newMockWorkspaceServer(t)
+	srv.seedDomain(&directory.Domains{
+		DomainName: "example.org",
+		IsPrimary:  true,
+		Verified:   true,
+	})
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceDomain(domainName),
-				Check:  resource.TestCheckResourceAttr("data.googleworkspace_domain.my-domain", "domain_name", domainName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_domain" "test" {
+  domain_name = "example.org"
+}
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("data.googleworkspace_domain.test", "domain_name", "example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_domain.test", "is_primary", "true"),
+					resource.TestCheckResourceAttr("data.googleworkspace_domain.test", "verified", "true"),
+				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceDomain(domainName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_domain" "my-domain" {
-  domain_name = "%s"
-}
-
-data "googleworkspace_domain" "my-domain" {
-  domain_name = googleworkspace_domain.my-domain.domain_name
-}
-`, domainName)
 }

@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -7,84 +8,73 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceSchema_withId(t *testing.T) {
-	schemaName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+func TestDataSourceSchema_withID(t *testing.T) {
+	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	srv := newMockWorkspaceServer(t)
+	sc := srv.seedSchema(&directory.Schema{
+		SchemaName: "birthday",
+		Fields: []*directory.SchemaFieldSpec{
+			{FieldName: "birthday", FieldType: "DATE"},
+		},
+	})
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceSchema_withId(schemaName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_schema" "test" {
+  schema_id = %q
+}
+`, testCustomerID, sc.SchemaId),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "schema_name", schemaName),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "fields.0.field_name", "birthday"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "fields.0.field_type", "DATE"),
+					resource.TestCheckResourceAttr("data.googleworkspace_schema.test", "schema_id", sc.SchemaId),
+					resource.TestCheckResourceAttr("data.googleworkspace_schema.test", "schema_name", "birthday"),
+					resource.TestCheckResourceAttr("data.googleworkspace_schema.test", "fields.#", "1"),
 				),
 			},
 		},
 	})
 }
 
-func TestAccDataSourceSchema_withName(t *testing.T) {
-	schemaName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+func TestDataSourceSchema_withName(t *testing.T) {
+	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	srv := newMockWorkspaceServer(t)
+	sc := srv.seedSchema(&directory.Schema{
+		SchemaName: "employee",
+		Fields: []*directory.SchemaFieldSpec{
+			{FieldName: "badge", FieldType: "STRING"},
+		},
+	})
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceSchema_withName(schemaName),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_schema" "test" {
+  schema_name = "employee"
+}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "schema_name", schemaName),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "fields.0.field_name", "birthday"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_schema.my-schema", "fields.0.field_type", "DATE"),
+					resource.TestCheckResourceAttr("data.googleworkspace_schema.test", "schema_id", sc.SchemaId),
+					resource.TestCheckResourceAttr("data.googleworkspace_schema.test", "fields.#", "1"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceSchema_withId(schemaName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_schema" "my-schema" {
-  schema_name = "%s"
-
-  fields {
-    field_name = "birthday"
-    field_type = "DATE"
-  }
-}
-
-data "googleworkspace_schema" "my-schema" {
-  schema_name = googleworkspace_schema.my-schema.schema_id
-}
-`, schemaName)
-}
-
-func testAccDataSourceSchema_withName(schemaName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_schema" "my-schema" {
-  schema_name = "%s"
-
-  fields {
-    field_name = "birthday"
-    field_type = "DATE"
-  }
-}
-
-data "googleworkspace_schema" "my-schema" {
-  schema_name = googleworkspace_schema.my-schema.schema_name
-}
-`, schemaName)
 }

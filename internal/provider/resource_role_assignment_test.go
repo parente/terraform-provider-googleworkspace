@@ -1,118 +1,40 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccResourceRoleAssignment_basic(t *testing.T) {
+func TestResourceRoleAssignment_basic(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	srv.seedRole(&directory.Role{RoleId: 42, RoleName: "_GROUPS_ADMIN_ROLE"})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	data := map[string]interface{}{
-		"domainName": domainName,
-		"userEmail":  fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"password":   acctest.RandString(10),
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccRoleAssignment_basic(data),
-			},
-			{
-				ResourceName:            "googleworkspace_role_assignment.test",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
-			},
-		},
-	})
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
-func TestAccResourceRoleAssignment_orgUnit_invalid(t *testing.T) {
-	t.Parallel()
-
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
-
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	data := map[string]interface{}{
-		"domainName": domainName,
-		"userEmail":  fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"roleName":   fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"password":   acctest.RandString(10),
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
-		Steps: []resource.TestStep{
-			{
-				Config:      testAccRoleAssignment_orgUnit_invalid(data),
-				ExpectError: regexp.MustCompile("Attribute cannot be empty"),
-			},
-		},
-	})
-}
-
-func TestAccResourceRoleAssignment_orgUnit(t *testing.T) {
-	t.Parallel()
-
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
-
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	data := map[string]interface{}{
-		"domainName": domainName,
-		"userEmail":  fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"roleName":   fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"ouName":     fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"password":   acctest.RandString(10),
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: testAccRoleAssignment_orgUnit(data),
-			},
-			{
-				ResourceName:            "googleworkspace_role_assignment.test",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
-			},
-		},
-	})
-}
-
-func testAccRoleAssignment_basic(data map[string]interface{}) string {
-	return Nprintf(`
 resource "googleworkspace_user" "test" {
-  primary_email = "%{userEmail}@%{domainName}"
-  password = "%{password}"
+  primary_email = "role-user@example.org"
+  password      = "secretpassword"
 
   name {
     family_name = "Scott"
-    given_name = "Michael"
+    given_name  = "Michael"
   }
 }
 
@@ -121,96 +43,103 @@ data "googleworkspace_role" "test" {
 }
 
 resource "googleworkspace_role_assignment" "test" {
-  role_id = data.googleworkspace_role.test.id
+  role_id     = data.googleworkspace_role.test.id
   assigned_to = googleworkspace_user.test.id
 }
-`, data)
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_role_assignment.test", "scope_type", "CUSTOMER"),
+					resource.TestCheckResourceAttr("googleworkspace_role_assignment.test", "role_id", "42"),
+				),
+			},
+			{
+				ResourceName:            "googleworkspace_role_assignment.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"etag"},
+			},
+		},
+	})
 }
 
-func testAccRoleAssignment_orgUnit_invalid(data map[string]interface{}) string {
-	return Nprintf(`
-data "googleworkspace_privileges" "privileges" {}
+func TestResourceRoleAssignment_orgUnitInvalid(t *testing.T) {
+	t.Parallel()
 
-locals {
-  org_scopable_privileges = [
-    for priv in data.googleworkspace_privileges.privileges.items : priv
-    if priv.is_org_unit_scopable
-  ]
+	srv := newMockWorkspaceServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
 resource "googleworkspace_role" "test" {
-  name = "%{roleName}"
- 
-  dynamic "privileges" {
-    for_each = local.org_scopable_privileges
-    content {
-      service_id = privileges.value["service_id"]
-      privilege_name = privileges.value["privilege_name"]
-    }
-  }
-}
-
-resource "googleworkspace_user" "test" {
-  primary_email = "%{userEmail}@%{domainName}"
-  password = "%{password}"
-
-  name {
-    family_name = "Scott"
-    given_name = "Michael"
+  name = "ou-role"
+  privileges {
+    service_id     = "00haapch16h1ysv"
+    privilege_name = "USERS_RETRIEVE"
   }
 }
 
 resource "googleworkspace_role_assignment" "test" {
-  role_id = googleworkspace_role.test.id
-  assigned_to = googleworkspace_user.test.id
-  scope_type = "ORG_UNIT"
+  role_id     = googleworkspace_role.test.id
+  assigned_to = "usr-123"
+  scope_type  = "ORG_UNIT"
 }
-`, data)
-}
-
-func testAccRoleAssignment_orgUnit(data map[string]interface{}) string {
-	return Nprintf(`
-data "googleworkspace_privileges" "privileges" {}
-
-locals {
-  org_scopable_privileges = [
-    for priv in data.googleworkspace_privileges.privileges.items : priv
-    if priv.is_org_unit_scopable
-  ]
+`, testCustomerID),
+				ExpectError: regexp.MustCompile("Attribute cannot be empty"),
+			},
+		},
+	})
 }
 
-resource "googleworkspace_role" "test" {
-  name = "%{roleName}"
- 
-  dynamic "privileges" {
-    for_each = local.org_scopable_privileges
-    content {
-      service_id = privileges.value["service_id"]
-      privilege_name = privileges.value["privilege_name"]
-    }
-  }
-}
+func TestResourceRoleAssignment_orgUnit(t *testing.T) {
+	t.Parallel()
 
-resource "googleworkspace_user" "test" {
-  primary_email = "%{userEmail}@%{domainName}"
-  password = "%{password}"
+	srv := newMockWorkspaceServer(t)
 
-  name {
-    family_name = "Scott"
-    given_name = "Michael"
-  }
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
 resource "googleworkspace_org_unit" "test" {
-  name = "%{ouName}"
+  name                 = "role-ou"
   parent_org_unit_path = "/"
 }
 
+resource "googleworkspace_role" "test" {
+  name = "ou-role"
+  privileges {
+    service_id     = "00haapch16h1ysv"
+    privilege_name = "USERS_RETRIEVE"
+  }
+}
+
 resource "googleworkspace_role_assignment" "test" {
-  role_id = googleworkspace_role.test.id
-  assigned_to = googleworkspace_user.test.id
-  scope_type = "ORG_UNIT"
+  role_id     = googleworkspace_role.test.id
+  assigned_to = "usr-123"
+  scope_type  = "ORG_UNIT"
   org_unit_id = googleworkspace_org_unit.test.id
 }
-`, data)
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_role_assignment.test", "scope_type", "ORG_UNIT"),
+				),
+			},
+			{
+				ResourceName:            "googleworkspace_role_assignment.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"etag"},
+			},
+		},
+	})
 }

@@ -1,114 +1,41 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
 )
 
-func TestAccResourceGroup_basic(t *testing.T) {
+func TestResourceGroup_basic(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testGroupVals := map[string]interface{}{
-		"domainName": domainName,
-		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-	}
-
-	expectedEmail := fmt.Sprintf("%s@%s", testGroupVals["email"].(string), testGroupVals["domainName"].(string))
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceGroup_basic(testGroupVals),
-			},
-			{
-				// TestStep imports by `id` by default - an alphanumeric string
-				// https://developers.google.com/admin-sdk/directory/v1/guides/manage-groups#get_group
-				ResourceName:            "googleworkspace_group.my-group",
-				ImportState:             true,
-				ImportStateCheck:        checkGroupImportState(),
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
-			},
-			{
-				// TestStep imports by `email`
-				// https://developers.google.com/admin-sdk/directory/v1/guides/manage-groups#get_group
-				ResourceName:            "googleworkspace_group.my-group",
-				ImportState:             true,
-				ImportStateId:           expectedEmail,
-				ImportStateCheck:        checkGroupImportState(),
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
-			},
-		},
-	})
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
-func checkGroupImportState() resource.ImportStateCheckFunc {
-	return resource.ImportStateCheckFunc(
-		func(state []*terraform.InstanceState) error {
-			if len(state) > 1 {
-				return fmt.Errorf("state should only contain one group resource, got: %d", len(state))
-			}
-
-			id := state[0].ID
-			isEmail := isEmail(id)
-			if isEmail {
-				return fmt.Errorf("id should be random alphanumeric string, got email: %s", id)
-			}
-
-			return nil
-		},
-	)
+resource "googleworkspace_group" "test" {
+  email = "sales@example.org"
 }
-
-func TestAccResourceGroup_full(t *testing.T) {
-	t.Parallel()
-
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
-
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testGroupVals := map[string]interface{}{
-		"domainName": domainName,
-		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
-		Steps: []resource.TestStep{
-			{
-				Config: testAccResourceGroup_full(testGroupVals),
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "email", "sales@example.org"),
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "admin_created", "true"),
+				),
 			},
 			{
-				ResourceName:            "googleworkspace_group.my-group",
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"etag"},
-			},
-			{
-				Config: testAccResourceGroup_fullUpdate(testGroupVals),
-			},
-			{
-				ResourceName:            "googleworkspace_group.my-group",
+				ResourceName:            "googleworkspace_group.test",
 				ImportState:             true,
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"etag"},
@@ -117,34 +44,58 @@ func TestAccResourceGroup_full(t *testing.T) {
 	})
 }
 
-func testAccResourceGroup_basic(testGroupVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
-}
-`, testGroupVals)
+func TestResourceGroup_fullAndAliases(t *testing.T) {
+	t.Parallel()
+
+	srv := newMockWorkspaceServer(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
-func testAccResourceGroup_full(testGroupVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
-  name  = "tf-test-name"
-  description = "my test description"
-
-  aliases = ["%{email}-alias-1@%{domainName}", "%{email}-alias-2@%{domainName}"]
+resource "googleworkspace_group" "test" {
+  email       = "eng@example.org"
+  name        = "Engineering"
+  description = "Engineering group"
+  aliases     = ["engineering@example.org", "dev@example.org"]
 }
-`, testGroupVals)
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "name", "Engineering"),
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "aliases.#", "2"),
+				),
+			},
+			{
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
 }
 
-func testAccResourceGroup_fullUpdate(testGroupVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_group" "my-group" {
-  email = "%{email}@%{domainName}"
-  name  = "tf-new-name"
-  description = "my new description"
-
-  aliases = ["%{email}-alias-2@%{domainName}", "%{email}-new-alias@%{domainName}"]
+resource "googleworkspace_group" "test" {
+  email       = "eng@example.org"
+  name        = "Engineering Updated"
+  description = "Updated description"
+  aliases     = ["engineering@example.org"]
 }
-`, testGroupVals)
+`, testCustomerID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "name", "Engineering Updated"),
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "description", "Updated description"),
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "aliases.#", "1"),
+					resource.TestCheckResourceAttr("googleworkspace_group.test", "aliases.0", "engineering@example.org"),
+				),
+			},
+			{
+				ResourceName:            "googleworkspace_group.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"etag"},
+			},
+		},
+	})
 }

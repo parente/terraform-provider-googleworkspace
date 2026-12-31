@@ -1,121 +1,76 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceUser_withId(t *testing.T) {
+func TestDataSourceUser_withID(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	usr := srv.seedUser(&directory.User{
+		PrimaryEmail: "alice@example.org",
+		Name:         &directory.UserName{GivenName: "Alice", FamilyName: "Smith"},
+	})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testUserVals := map[string]interface{}{
-		"domainName": domainName,
-		"userEmail":  fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"password":   acctest.RandString(10),
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceUser_withId(testUserVals),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_user" "test" {
+  id = %q
+}
+`, testCustomerID, usr.Id),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "primary_email", Nprintf("%{userEmail}@%{domainName}", testUserVals)),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "name.0.family_name", "Scott"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "name.0.given_name", "Michael"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "emails.#", "2"),
+					resource.TestCheckResourceAttr("data.googleworkspace_user.test", "id", usr.Id),
+					resource.TestCheckResourceAttr("data.googleworkspace_user.test", "primary_email", "alice@example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_user.test", "name.0.full_name", "Alice Smith"),
 				),
 			},
 		},
 	})
 }
 
-func TestAccDataSourceUser_withEmail(t *testing.T) {
+func TestDataSourceUser_withEmail(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	usr := srv.seedUser(&directory.User{
+		PrimaryEmail: "bob@example.org",
+		Name:         &directory.UserName{GivenName: "Bob", FamilyName: "Jones"},
+	})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testUserVals := map[string]interface{}{
-		"domainName": domainName,
-		"userEmail":  fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-		"password":   acctest.RandString(10),
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceUser_withEmail(testUserVals),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_user" "test" {
+  primary_email = "bob@example.org"
+}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "primary_email", Nprintf("%{userEmail}@%{domainName}", testUserVals)),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "name.0.family_name", "Scott"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "name.0.given_name", "Michael"),
-					resource.TestCheckResourceAttr(
-						"data.googleworkspace_user.my-new-user", "emails.#", "2"),
+					resource.TestCheckResourceAttr("data.googleworkspace_user.test", "id", usr.Id),
+					resource.TestCheckResourceAttr("data.googleworkspace_user.test", "name.0.full_name", "Bob Jones"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceUser_withId(testUserVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_user" "my-new-user" {
-  primary_email = "%{userEmail}@%{domainName}"
-  password = "%{password}"
-
-  name {
-    family_name = "Scott"
-    given_name = "Michael"
-  }
-}
-
-data "googleworkspace_user" "my-new-user" {
-  id = googleworkspace_user.my-new-user.id
-}
-`, testUserVals)
-}
-
-func testAccDataSourceUser_withEmail(testUserVals map[string]interface{}) string {
-	return Nprintf(`
-resource "googleworkspace_user" "my-new-user" {
-  primary_email = "%{userEmail}@%{domainName}"
-  password = "%{password}"
-
-  name {
-    family_name = "Scott"
-    given_name = "Michael"
-  }
-}
-
-data "googleworkspace_user" "my-new-user" {
-  primary_email = googleworkspace_user.my-new-user.primary_email
-}
-`, testUserVals)
 }

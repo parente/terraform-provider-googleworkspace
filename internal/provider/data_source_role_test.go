@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -8,33 +9,36 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceRole(t *testing.T) {
+func TestDataSourceRole_paginated(t *testing.T) {
 	t.Parallel()
 
-	name := "_GROUPS_ADMIN_ROLE"
+	srv := newMockWorkspaceServer(t)
+	srv.setPageSize(1)
+	srv.seedRole(&directory.Role{RoleId: 10, RoleName: "_GROUPS_ADMIN_ROLE", IsSystemRole: true})
+	srv.seedRole(&directory.Role{RoleId: 20, RoleName: "_USER_MANAGEMENT_ADMIN_ROLE", IsSystemRole: true})
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceRole(name),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_role" "test" {
+  name = "_USER_MANAGEMENT_ADMIN_ROLE"
+}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("data.googleworkspace_role.test", "name", name),
+					resource.TestCheckResourceAttr("data.googleworkspace_role.test", "id", "20"),
+					resource.TestCheckResourceAttr("data.googleworkspace_role.test", "name", "_USER_MANAGEMENT_ADMIN_ROLE"),
 					resource.TestCheckResourceAttr("data.googleworkspace_role.test", "is_system_role", "true"),
-					resource.TestCheckResourceAttr("data.googleworkspace_role.test", "privileges.#", "6"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceRole(name string) string {
-	return fmt.Sprintf(`
-data "googleworkspace_role" "test" {
-  name = "%s"
-}
-`, name)
 }

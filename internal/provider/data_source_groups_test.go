@@ -1,54 +1,42 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"fmt"
-	"os"
-	"regexp"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
+	directory "google.golang.org/api/admin/directory/v1"
 )
 
-func TestAccDataSourceGroups(t *testing.T) {
+func TestDataSourceGroups_paginated(t *testing.T) {
 	t.Parallel()
 
-	domainName := os.Getenv("GOOGLEWORKSPACE_DOMAIN")
+	srv := newMockWorkspaceServer(t)
+	srv.setPageSize(1)
+	srv.seedGroup(&directory.Group{Email: "alpha@example.org", Name: "Alpha"})
+	srv.seedGroup(&directory.Group{Email: "beta@example.org", Name: "Beta"})
 
-	if domainName == "" {
-		t.Skip("GOOGLEWORKSPACE_DOMAIN needs to be set to run this test")
-	}
-
-	testGroupVals := map[string]interface{}{
-		"domainName": domainName,
-		"email":      fmt.Sprintf("tf-test-%s", acctest.RandString(10)),
-	}
-
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccDataSourceGroups(testGroupVals),
+				Config: fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+data "googleworkspace_groups" "test" {}
+`, testCustomerID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet("data.googleworkspace_groups.groups",
-						"groups.#"),
-					resource.TestMatchResourceAttr("data.googleworkspace_groups.groups",
-						"groups.0.email", regexp.MustCompile(fmt.Sprintf("^.*@%s$", domainName))),
+					resource.TestCheckResourceAttr("data.googleworkspace_groups.test", "groups.#", "2"),
+					resource.TestCheckResourceAttr("data.googleworkspace_groups.test", "groups.0.email", "alpha@example.org"),
+					resource.TestCheckResourceAttr("data.googleworkspace_groups.test", "groups.1.email", "beta@example.org"),
 				),
 			},
 		},
 	})
-}
-
-func testAccDataSourceGroups(testUserVals map[string]interface{}) string {
-	return testAccResourceGroup_full(testUserVals) + `
-
-data "googleworkspace_groups" "groups" {
-  depends_on = [googleworkspace_group.my-group]
-}
-`
 }

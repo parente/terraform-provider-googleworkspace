@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -24,7 +25,8 @@ import (
 )
 
 type apiClient struct {
-	client *http.Client
+	client        *http.Client
+	testTransport http.RoundTripper
 
 	AccessToken           string
 	ClientScopes          []string
@@ -40,6 +42,13 @@ func (c *apiClient) loadAndValidate(ctx context.Context) diag.Diagnostics {
 
 	if len(c.ClientScopes) == 0 {
 		c.ClientScopes = DefaultClientScopes
+	}
+
+	if c.testTransport != nil {
+		scrubbedLoggingTransport := NewTransportWithScrubbedLogs("Google Workspace", c.testTransport)
+		retryTransport := NewTransportWithDefaultRetries(scrubbedLoggingTransport)
+		c.client = &http.Client{Transport: retryTransport}
+		return diags
 	}
 
 	if c.AccessToken != "" {
@@ -198,6 +207,7 @@ func (c *apiClient) NewGmailService(ctx context.Context, userId string) (*gmail.
 	// the alias is being created for.
 	log.Printf("[INFO] Creating Google Admin Gmail client that impersonates %q", userId)
 	newClient := &apiClient{
+		testTransport:         c.testTransport,
 		Credentials:           c.Credentials,
 		ClientScopes:          c.ClientScopes,
 		Customer:              c.Customer,

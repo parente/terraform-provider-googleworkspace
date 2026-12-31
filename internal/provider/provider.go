@@ -7,6 +7,7 @@ package googleworkspace
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -50,6 +51,10 @@ func init() {
 }
 
 func New(version string) func() *schema.Provider {
+	return newWithTestTransport(version, nil)
+}
+
+func newWithTestTransport(version string, rt http.RoundTripper) func() *schema.Provider {
 	return func() *schema.Provider {
 		p := &schema.Provider{
 			Schema: map[string]*schema.Schema{
@@ -149,16 +154,18 @@ func New(version string) func() *schema.Provider {
 			},
 		}
 
-		p.ConfigureContextFunc = configure(version, p)
+		p.ConfigureContextFunc = configure(version, p, rt)
 
 		return p
 	}
 }
 
-func configure(version string, p *schema.Provider) func(context.Context, *schema.ResourceData) (interface{}, diag.Diagnostics) {
+func configure(version string, p *schema.Provider, rt http.RoundTripper) func(context.Context, *schema.ResourceData) (interface{}, diag.Diagnostics) {
 	return func(ctx context.Context, d *schema.ResourceData) (interface{}, diag.Diagnostics) {
 		var diags diag.Diagnostics
-		config := apiClient{}
+		config := apiClient{
+			testTransport: rt,
+		}
 
 		// Get access token
 		if v, ok := d.GetOk("access_token"); ok {
