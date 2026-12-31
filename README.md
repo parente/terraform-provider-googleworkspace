@@ -74,6 +74,7 @@ make generate   # Format examples, regenerate docs/, and strip license headers f
 - **1st of each month:** `CI` runs a scheduled drift check, and Dependabot opens grouped PRs (`github-actions` as `chore(deps):`, all direct and indirect `gomod` updates as `fix(deps):`, both with a 7-day cooldown). Security updates open immediately without cooldown. Green Dependabot PRs merge automatically via `Dependabot Auto-Merge`.
 - **3rd of each month (or manual dispatch):** `Monthly Maintenance` deterministically resolves Go, Terraform, and `golangci-lint` upgrades that are at least 7 days old via `scripts/toolchain/`, applies them, and runs `make fmtcheck`, `make lint`, idempotent `make generate`, and `make test`. If those checks pass (and no manual `instructions` or `force_ai_audit` input is given), it opens a signed PR (`chore/monthly-maintenance`) with no AI invocation. Gemini CLI (`GEMINI_API_KEY`) runs only to remediate failing checks or handle explicit manual instructions/audits.
 - **On `fix:` / `feat:` merges to `main`:** `Release Please` opens or updates a rolling Release PR (`chore(main): release X.Y.Z`) with updated `CHANGELOG.md`.
+- **Squash-only merges:** The repository enforces squash-only merges using `PR_TITLE` as the commit subject and `COMMIT_MESSAGES` in the body, so PR titles drive `release-please` versioning and `CHANGELOG.md` entries while full branch commit messages stay preserved in git history.
 
 ### Monthly Checklist (in order)
 

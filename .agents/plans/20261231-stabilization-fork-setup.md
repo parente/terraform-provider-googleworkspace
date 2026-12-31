@@ -1,7 +1,7 @@
 # Stabilization Fork Setup Plan
 
 - **Date:** 2026-12-31
-- **Status:** In Progress
+- **Status:** Completed
 - **Maintainer:** `parente`
 
 ## Goal & Scope
@@ -36,6 +36,7 @@ flowchart TD
 - **MPL-2.0 attribution:** Retain original `Copyright (c) HashiCorp, Inc.` headers in inherited files (appending `Copyright (c) <year> Peter Parente` on modified source files), put only `Copyright (c) <year> Peter Parente` + `SPDX-License-Identifier: MPL-2.0` on new code files, keep `LICENSE` + `NOTICE` in GoReleaser zip archives, and strip copyright headers only from rendered `docs/` code blocks via `scripts/strip-doc-headers.go` so `examples/` source files retain MPL-2.0 notices.
 - **100% offline test suite:** Replace all live Google Workspace acceptance tests and sweepers with an in-process `httptest.Server` mock covering `admin/directory/v1`, `groupssettings/v1`, `chromepolicy/v1`, and `gmail/v1` (with pagination and ETag/`304 Not Modified` consistency semantics), eliminating any requirement for a live Workspace test tenant.
 - **Signed commits preserved on `main`:** Keep `required_signatures` enabled. Local commits are SSH-signed; Dependabot, `release-please`, and `peter-evans/create-pull-request` (`sign-commits: true`) create GitHub-signed commits. Admin bypass (`actor_id: 5`) is configured for emergency recovery only.
+- **Squash-only merges (`PR_TITLE` + `COMMIT_MESSAGES`):** Repository merge settings allow squash merges only, using the PR title as the commit subject (so PR titles deterministically drive `release-please` and avoid duplicate merge-commit bullets in `CHANGELOG.md`) while keeping full branch commit messages in the squash commit body.
 - **Atomic releases:** `release-please` creates draft releases (`draft: true`) so the Terraform Registry never indexes an incomplete release before GoReleaser uploads GPG-signed artifacts; `release.yml` publishes atomically via `gh release edit --draft=false`.
 - **Advisory vulnerability scanning initially:** `govulncheck ./...` runs with `continue-on-error: true` in `CI` until the automated catch-up Go toolchain upgrade clears known stdlib CVEs in Go 1.24.6.
 - **7-day cooldown & deterministic-first updates:** Dependabot owns all Go module updates (direct and indirect) and GitHub Actions under a 7-day cooldown (`cooldown.default-days: 7`). `Monthly Maintenance` resolves Go, Terraform, and `golangci-lint` upgrades deterministically via `scripts/toolchain/` with the same 7-day minimum release age, runs baseline checks without invoking AI, and invokes Gemini CLI only when baseline checks fail or when `instructions` / `force_ai_audit` are passed.
@@ -110,4 +111,4 @@ flowchart TD
 | Stage 3 | Done | Merged as PR #5. Applied repo settings and branch rulesets via `gh api` (kept `can_approve_pull_request_reviews: true` so GitHub Actions workflows can create PRs). |
 | Stage 4 | Done | Merged as PR #6 (also fixed README Terraform Registry badge and added CI status badge). |
 | Stage 5 | Done | Merged as PR #8. |
-| Stage 6 | In Progress | Dependabot activated; PR #10 patched for `oauth2` v0.36.0 `SA1019` deprecation & merged; PR #11 added README Maintainer Runbook & merged; PR #9 rebased & auto-merged cleanly via `Dependabot Auto-Merge`. First `Monthly Maintenance` run `52993502044` succeeded and PR #12 was merged (`a1c03f2`, Go `1.27.5` + indirect updates). Added deterministic 7-day cooldown resolver & conditional Gemini remediation in `ci/deterministic-toolchain-cooldown`. Remaining: merge the cooldown PR, then rotate GPG key & set `RELEASE_ENABLED=true` to publish PR #7 (`v0.8.1`). |
+| Stage 6 | Done | Dependabot activated; PR #10 patched for `oauth2` v0.36.0 `SA1019` deprecation & merged; PR #11 added README Maintainer Runbook & merged; PR #9 rebased & auto-merged cleanly via `Dependabot Auto-Merge`. First `Monthly Maintenance` run `52993502044` succeeded and PR #12 was merged (`a1c03f2`, Go `1.27.5` + indirect updates). PR #13 (`57a7e4a`) added the deterministic 7-day cooldown resolver & conditional Gemini remediation, immediately validated by Dependabot auto-merging PR #14 (`d41e0d5`, 16 updates including indirect modules). Switched repo to squash-only merges (`PR_TITLE` + `COMMIT_MESSAGES`) and documented PR-title release semantics in `docs/squash-merge-and-complete-plan`. Standalone manual release action when ready: rotate GPG signing key, update `GPG_PRIVATE_KEY` / `PASSPHRASE` secrets, set `RELEASE_ENABLED=true`, and merge PR #7 (`v0.8.1`). |
