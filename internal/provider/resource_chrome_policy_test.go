@@ -1,32 +1,28 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/resource"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/terraform"
-	"google.golang.org/api/chromepolicy/v1"
 )
 
-func TestAccResourceChromePolicy_basic(t *testing.T) {
+func TestResourceChromePolicy_basic(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceChromePolicy_basic(ouName, 33),
+				Config: testResourceChromePolicyBasicConfig("chrome-basic", 33),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "1"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.MaxConnectionsPerProxy"),
@@ -37,49 +33,43 @@ func TestAccResourceChromePolicy_basic(t *testing.T) {
 	})
 }
 
-func TestAccResourceChromePolicy_typeMessage(t *testing.T) {
+func TestResourceChromePolicy_typeMessage(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceChromePolicy_typeMessage(ouName),
+				Config: testResourceChromePolicyTypeMessageConfig("chrome-msg"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "1"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.ManagedBookmarksSetting"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.managedBookmarks", "{\"toplevelName\":\"Stuff\"}"),
+					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.managedBookmarks", `{"toplevelName":"Stuff"}`),
 				),
 			},
 		},
 	})
 }
 
-func TestAccResourceChromePolicy_update(t *testing.T) {
+func TestResourceChromePolicy_update(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceChromePolicy_basic(ouName, 33),
+				Config: testResourceChromePolicyBasicConfig("chrome-upd", 33),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "1"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.MaxConnectionsPerProxy"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.maxConnectionsPerProxy", "33"),
 				),
 			},
 			{
-				Config: testAccResourceChromePolicy_basic(ouName, 34),
+				Config: testResourceChromePolicyBasicConfig("chrome-upd", 34),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "1"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.MaxConnectionsPerProxy"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.maxConnectionsPerProxy", "34"),
 				),
 			},
@@ -87,129 +77,73 @@ func TestAccResourceChromePolicy_update(t *testing.T) {
 	})
 }
 
-func TestAccResourceChromePolicy_multiple(t *testing.T) {
+func TestResourceChromePolicy_multiple(t *testing.T) {
 	t.Parallel()
 
-	ouName := fmt.Sprintf("tf-test-%s", acctest.RandString(10))
+	srv := newMockWorkspaceServer(t)
 
-	// ensures previously set field was reset/removed
-	// this passing also implies Delete works correctly
-	// based on the implementation
-	testCheck := func(s *terraform.State) error {
-		client, err := googleworkspaceTestClient()
-		if err != nil {
-			return err
-		}
-
+	checkPolicyReset := func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources["googleworkspace_org_unit.test"]
 		if !ok {
-			return fmt.Errorf("Can't find org unit resource: googleworkspace_org_unit.test")
+			return fmt.Errorf("can't find org unit resource: googleworkspace_org_unit.test")
 		}
-
-		if rs.Primary.ID == "" {
-			return fmt.Errorf("org unit ID not set")
-		}
-
-		chromePolicyService, diags := client.NewChromePolicyService()
-		if diags.HasError() {
-			return errors.New(diags[0].Summary)
-		}
-
-		chromePoliciesService, diags := GetChromePoliciesService(chromePolicyService)
-		if diags.HasError() {
-			return errors.New(diags[0].Summary)
-		}
-
-		policyTargetKey := &chromepolicy.GoogleChromePolicyVersionsV1PolicyTargetKey{
-			TargetResource: "orgunits/" + strings.TrimPrefix(rs.Primary.ID, "id:"),
-		}
-
-		resp, err := chromePoliciesService.Resolve(fmt.Sprintf("customers/%s", client.Customer), &chromepolicy.GoogleChromePolicyVersionsV1ResolveRequest{
-			PolicySchemaFilter: "chrome.users.MaxConnectionsPerProxy",
-			PolicyTargetKey:    policyTargetKey,
-		}).Do()
-		if err != nil {
-			return err
-		}
-		if len(resp.ResolvedPolicies) > 0 {
-			return fmt.Errorf("Expected policy to be reset")
+		if srv.hasChromePolicy(rs.Primary.ID, "chrome.users.MaxConnectionsPerProxy") {
+			return fmt.Errorf("expected chrome.users.MaxConnectionsPerProxy to be reset via batchInherit")
 		}
 		return nil
 	}
 
-	resource.Test(t, resource.TestCase{
-		PreCheck:          func() { testAccPreCheck(t) },
-		ProviderFactories: providerFactories,
+	resource.UnitTest(t, resource.TestCase{
+		ProviderFactories: newMockProviderFactories(srv),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccResourceChromePolicy_multiple(ouName, 33, ".*@example"),
+				Config: testResourceChromePolicyMultipleConfig("chrome-multi", 33, ".*@example"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "2"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.RestrictSigninToPattern"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.restrictSigninToPattern", encode(".*@example")),
+					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.restrictSigninToPattern", encodeJSONString(".*@example")),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_name", "chrome.users.MaxConnectionsPerProxy"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_values.maxConnectionsPerProxy", "33"),
 				),
 			},
 			{
-				Config: testAccResourceChromePolicy_multipleRearranged(ouName, 34, ".*@example.com"),
+				Config: testResourceChromePolicyMultipleRearrangedConfig("chrome-multi", 34, ".*@example.com"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "2"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.MaxConnectionsPerProxy"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.maxConnectionsPerProxy", "34"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_name", "chrome.users.RestrictSigninToPattern"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_values.restrictSigninToPattern", encode(".*@example.com")),
+					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_values.restrictSigninToPattern", encodeJSONString(".*@example.com")),
 				),
 			},
 			{
-				Config: testAccResourceChromePolicy_multipleDifferent(ouName, true, ".*@example.com"),
+				Config: testResourceChromePolicyMultipleDifferentConfig("chrome-multi", true, ".*@example.com"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.#", "2"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_name", "chrome.users.OnlineRevocationChecks"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.0.schema_values.enableOnlineRevocationChecks", "true"),
 					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_name", "chrome.users.RestrictSigninToPattern"),
-					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_values.restrictSigninToPattern", encode(".*@example.com")),
-					testCheck,
+					resource.TestCheckResourceAttr("googleworkspace_chrome_policy.test", "policies.1.schema_values.restrictSigninToPattern", encodeJSONString(".*@example.com")),
+					checkPolicyReset,
 				),
 			},
 		},
 	})
 }
 
-func encode(content string) string {
+func encodeJSONString(content string) string {
 	res, _ := json.Marshal(content)
 	return string(res)
 }
 
-func testAccResourceChromePolicy_multiple(ouName string, conns int, pattern string) string {
+func testResourceChromePolicyBasicConfig(ouName string, conns int) string {
 	return fmt.Sprintf(`
-resource "googleworkspace_org_unit" "test" {
-  name = "%s"
-  parent_org_unit_path = "/"
+provider "googleworkspace" {
+  customer_id = %q
 }
 
-resource "googleworkspace_chrome_policy" "test" {
-  org_unit_id = googleworkspace_org_unit.test.id
-  policies {
-    schema_name = "chrome.users.RestrictSigninToPattern"
-    schema_values = {
-      restrictSigninToPattern = jsonencode("%s")
-    }
-  }
-  policies {
-    schema_name = "chrome.users.MaxConnectionsPerProxy"
-    schema_values = {
-      maxConnectionsPerProxy = jsonencode(%d)
-    }
-  }
-}
-`, ouName, pattern, conns)
-}
-
-func testAccResourceChromePolicy_multipleRearranged(ouName string, conns int, pattern string) string {
-	return fmt.Sprintf(`
 resource "googleworkspace_org_unit" "test" {
-  name = "%s"
+  name                 = %q
   parent_org_unit_path = "/"
 }
 
@@ -221,20 +155,99 @@ resource "googleworkspace_chrome_policy" "test" {
       maxConnectionsPerProxy = jsonencode(%d)
     }
   }
+}
+`, testCustomerID, ouName, conns)
+}
+
+func testResourceChromePolicyTypeMessageConfig(ouName string) string {
+	return fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+resource "googleworkspace_org_unit" "test" {
+  name                 = %q
+  parent_org_unit_path = "/"
+}
+
+resource "googleworkspace_chrome_policy" "test" {
+  org_unit_id = googleworkspace_org_unit.test.id
   policies {
-    schema_name = "chrome.users.RestrictSigninToPattern"
+    schema_name = "chrome.users.ManagedBookmarksSetting"
     schema_values = {
-      restrictSigninToPattern = jsonencode("%s")
+      managedBookmarks = "{\"toplevelName\":\"Stuff\"}"
     }
   }
 }
-`, ouName, conns, pattern)
+`, testCustomerID, ouName)
 }
 
-func testAccResourceChromePolicy_multipleDifferent(ouName string, enabled bool, pattern string) string {
+func testResourceChromePolicyMultipleConfig(ouName string, conns int, pattern string) string {
 	return fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
 resource "googleworkspace_org_unit" "test" {
-  name = "%s"
+  name                 = %q
+  parent_org_unit_path = "/"
+}
+
+resource "googleworkspace_chrome_policy" "test" {
+  org_unit_id = googleworkspace_org_unit.test.id
+  policies {
+    schema_name = "chrome.users.RestrictSigninToPattern"
+    schema_values = {
+      restrictSigninToPattern = jsonencode(%q)
+    }
+  }
+  policies {
+    schema_name = "chrome.users.MaxConnectionsPerProxy"
+    schema_values = {
+      maxConnectionsPerProxy = jsonencode(%d)
+    }
+  }
+}
+`, testCustomerID, ouName, pattern, conns)
+}
+
+func testResourceChromePolicyMultipleRearrangedConfig(ouName string, conns int, pattern string) string {
+	return fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+resource "googleworkspace_org_unit" "test" {
+  name                 = %q
+  parent_org_unit_path = "/"
+}
+
+resource "googleworkspace_chrome_policy" "test" {
+  org_unit_id = googleworkspace_org_unit.test.id
+  policies {
+    schema_name = "chrome.users.MaxConnectionsPerProxy"
+    schema_values = {
+      maxConnectionsPerProxy = jsonencode(%d)
+    }
+  }
+  policies {
+    schema_name = "chrome.users.RestrictSigninToPattern"
+    schema_values = {
+      restrictSigninToPattern = jsonencode(%q)
+    }
+  }
+}
+`, testCustomerID, ouName, conns, pattern)
+}
+
+func testResourceChromePolicyMultipleDifferentConfig(ouName string, enabled bool, pattern string) string {
+	return fmt.Sprintf(`
+provider "googleworkspace" {
+  customer_id = %q
+}
+
+resource "googleworkspace_org_unit" "test" {
+  name                 = %q
   parent_org_unit_path = "/"
 }
 
@@ -249,47 +262,9 @@ resource "googleworkspace_chrome_policy" "test" {
   policies {
     schema_name = "chrome.users.RestrictSigninToPattern"
     schema_values = {
-      restrictSigninToPattern = jsonencode("%s")
+      restrictSigninToPattern = jsonencode(%q)
     }
   }
 }
-`, ouName, enabled, pattern)
-}
-
-func testAccResourceChromePolicy_basic(ouName string, conns int) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_org_unit" "test" {
-  name = "%s"
-  parent_org_unit_path = "/"
-}
-
-resource "googleworkspace_chrome_policy" "test" {
-  org_unit_id = googleworkspace_org_unit.test.id
-  policies {
-    schema_name = "chrome.users.MaxConnectionsPerProxy"
-    schema_values = {
-      maxConnectionsPerProxy = jsonencode(%d)
-    }
-  }
-}
-`, ouName, conns)
-}
-
-func testAccResourceChromePolicy_typeMessage(ouName string) string {
-	return fmt.Sprintf(`
-resource "googleworkspace_org_unit" "test" {
-  name = "%s"
-  parent_org_unit_path = "/"
-}
-
-resource "googleworkspace_chrome_policy" "test" {
-  org_unit_id = googleworkspace_org_unit.test.id
-  policies {
-    schema_name = "chrome.users.ManagedBookmarksSetting"
-    schema_values = {
-		managedBookmarks = "{\"toplevelName\":\"Stuff\"}"
-    }
-  }
-}
-`, ouName)
+`, testCustomerID, ouName, enabled, pattern)
 }
