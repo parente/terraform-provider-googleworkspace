@@ -13,9 +13,6 @@ Domain data source in the Terraform Googleworkspace provider. Domain resides und
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 data "googleworkspace_domain" "example" {
   domain_name = "example.com"
 }

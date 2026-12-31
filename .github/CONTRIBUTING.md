@@ -1,111 +1,40 @@
-# Contributing to Terraform - Google Workspace Provider
+# Contributing
 
-For a set of general guidelines, see the [CONTRIBUTING.md](https://github.com/hashicorp/terraform/blob/main/.github/CONTRIBUTING.md) page in the main Terraform repository.
+`parente/terraform-provider-googleworkspace` is a **continual stabilization fork** of the archived `hashicorp/terraform-provider-googleworkspace` repository.
 
-The following are certain Google Workspace Provider-specific things to be aware of when contributing.
+## Scope
 
-## Go
+- **Accepted focus:** Dependency, toolchain, security, documentation, test, and compatibility fixes that keep existing resources and data sources working.
+- **Not in scope:** New resources, new data sources, new features, or expanding Google Workspace API coverage.
+- GitHub Issues are intentionally disabled.
 
-See the [test.yml](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/.github/workflows/test.yml#L69) file for which version of Go to use while developing the provider. You can manage it automatically using [`goenv`](https://github.com/syndbg/goenv).
+## Local Development
 
-We aim to make the Google Workspace Provider a good steward of Go practices. See https://github.com/golang/go/wiki/CodeReviewComments for common Go mistakes that you should attempt to avoid.
+Prerequisites: Go (see [`.go-version`](../.go-version) and [`go.mod`](../go.mod)), Terraform CLI, and `golangci-lint`.
 
-## Tests
-
-### Running Tests
-
-Configuring tests is similar to configuring the provider; see the [Provider Configuration Reference](https://registry.terraform.io/providers/hashicorp/googleworkspace/latest/docs) for more details. The following environment variables must be set in order to run tests:
-
-```
-GOOGLEWORKSPACE_CUSTOMER_ID
-GOOGLEWORKSPACE_DOMAIN
-GOOGLEWORKSPACE_IMPERSONATED_USER_EMAIL
-GOOGLEWORKSPACE_IMPERSONATED_SERVICE_ACCOUNT
-GOOGLEWORKSPACE_CREDENTIALS|GOOGLEWORKSPACE_CLOUD_KEYFILE_JSON|GOOGLEWORKSPACE_USE_DEFAULT_CREDENTIALS|GOOGLE_CREDENTIALS
+```shell
+make build      # Check formatting and build/install the provider
+make fmt        # Format Go files
+make fmtcheck   # Verify Go formatting
+make lint       # Run golangci-lint across ./...
+make test       # Run unit tests
+make generate   # Regenerate docs/ via tfplugindocs and strip license headers from rendered code blocks
 ```
 
-Note that the credentials you provide must be granted wide permissions on the specified domain.
+## Documentation
 
-These tests provision real resources, and require permission in order to do so. Most developers on the team grant their impersonated user `SuperAdmin` role in their domain.
+Never hand-edit generated files under `docs/`. Update `templates/`, `examples/`, or schema descriptions in `internal/provider/`, then run `make generate` and commit the updated output.
 
-When running tests, specify which to run using `TESTARGS`, such as:
+## Commits & Releases
 
-```
-make testacc TESTARGS='-run=TestAccResourceUser_customSchemas'
-```
+Use [Conventional Commits](https://www.conventionalcommits.org/):
 
-The `TESTARGS` variable is regexp-like, so multiple tests can be run in parallel by specifying a common substring of those tests (for example, `TestAccResourceUser` to run all user tests).
+- `fix:` / `fix(deps):` — bug fixes or Go module updates (triggers a patch release when automated releases are enabled)
+- `chore:` / `ci:` / `docs:` / `test:` / `refactor:` — maintenance changes (no release)
 
-### Writing Tests
+## Licensing & Copyright Headers
 
-Tests should confirm that a resource can be created, and that the resulting Terraform state has the correct values, as well as the created Google Workspace resource.
+All code in this repository is licensed under the Mozilla Public License Version 2.0 (MPL-2.0). See [`LICENSE`](../LICENSE) and [`NOTICE`](../NOTICE).
 
-Tests should confirm that the resource works in a variety of scenarios, and not just that it can be created in a basic fashion.
-
-Resources that support update should have tests for update.
-
-Resources that are importable should have a test that confirms that every field is importable. This should be part of an existing test (in the regular resource_test.go file) as an extra TestStep with the following format:
-```
-resource.TestStep{
-	ResourceName:      "googleworkspace_user.my-new-user",
-	ImportState:       true,
-	ImportStateVerify: true,
-},
-```
-
-### Sweepers
-
-Running provider tests often can lead to dangling test resources caused by test failures. Terraform has a capability to run [Sweepers](https://www.terraform.io/docs/extend/testing/acceptance-tests/sweepers.html) which can go through and delete resources. In the Google Workspace provider, sweepers mainly:
-1. List every resource of a specific kind
-2. Iterate through the list and determine if a resource is [sweepable](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/internal/provider/googleworkspace_sweeper_test.go#L19)
-3. If sweepable, delete the resource
-
-Sweepers run by using the `-sweep-run` flag:
-
-```
-make sweep SWEEPARGS='<sweeper-name-here>'
-```
-
-or `make sweep` to run all sweepers.
-
-## Instructing Terraform to use a local copy of the provider
-
-Note that these instructions apply to `0.15+`.
-
-### Using released terraform binary with local provider binary
-
-Setup:
-```bash
-mkdir -p ~/.terraform.d/plugins/registry.terraform.io/hashicorp/googleworkspace/5.0.0/darwin_amd64
-ln -s $GOBIN/terraform-provider-googleworkspace ~/.terraform.d/plugins/registry.terraform.io/hashicorp/googleworkspace/5.0.0/darwin_amd64/terraform-provider-googleworkspace_v5.0.0
-```
-
-Edit the `provider_installation` block in your `~/.terraformrc` file to:
-```
-plugin_cache_dir   = "~/.terraform.d/plugin-cache"
-
-provider_installation {
-	filesystem_mirror {
-		path = "~/.terraform.d/plugin-cache"
-		include = ["registry.terraform.io/hashicorp/googleworkspace"]
-	}
-}
-```
-
-Once this setup is complete, terraform will automatically use the binaries generated by the `make build` commands in the `terraform-provider-googleworkspace` repository instead of downloading the latest versions. To undo this, you can run:
-
-```bash
-rm -rf ~/.terraform.d/plugins/registry.terraform.io/hashicorp/
-```
-
-For more information, check out Hashicorp's documentation on the [provider installation](https://www.terraform.io/docs/language/providers/requirements.html#in-house-providers) and using [in-house providers](https://www.terraform.io/docs/language/providers/requirements.html#in-house-providers).
-
-If multiple versions are available in a plugin directory (for example after `terraform providers mirror` is used), Terraform will pick the most up-to-date provider version within version constraints. As such, we recommend using a version that is several major versions ahead for your local copy of the provider, such as `5.0.0`.
-
-# Maintainer-specific information
-
-## Reviewing / Merging Code
-
-When reviewing/merging code, roughly follow the guidelines set in the
-[Maintainer's Etiquette](https://github.com/hashicorp/terraform/blob/main/docs/maintainer-etiquette.md)
-guide.
+- **Existing HashiCorp files:** Preserve the original `Copyright (c) HashiCorp, Inc.` and `SPDX-License-Identifier: MPL-2.0` headers; add `Copyright (c) <year> <Author>` beneath the original copyright line when making modifications.
+- **New files:** Add only your own copyright notice and `SPDX-License-Identifier: MPL-2.0`.

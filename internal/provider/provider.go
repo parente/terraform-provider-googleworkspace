@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -67,7 +68,7 @@ func New(version string) func() *schema.Provider {
 
 				"credentials": {
 					Description: "Either the path to or the contents of a service account key file in JSON format " +
-						"you can manage key files using the Cloud Console).  If not provided, the application default " +
+						"(you can manage key files using the Cloud Console). If not provided, the application default " +
 						"credentials will be used.",
 					Type:     schema.TypeString,
 					Optional: true,

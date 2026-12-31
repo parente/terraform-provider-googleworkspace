@@ -13,9 +13,6 @@ Group data source in the Terraform Googleworkspace provider. Group resides under
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 data "googleworkspace_group" "sales" {
   email = "sales@example.com"
 }

@@ -12,6 +12,17 @@ The Google Workspace provider provides resources to interact with Google Workspa
 
 ## Example Usage
 
+```terraform
+terraform {
+  required_providers {
+    googleworkspace = {
+      source  = "parente/googleworkspace"
+      version = "~> 0.8"
+    }
+  }
+}
+```
+
 {{tffile "examples/provider/provider-user-impersonation.tf"}}
 
 {{tffile "examples/provider/provider-service-account-with-admin-roles.tf"}}
@@ -48,11 +59,11 @@ More information about scopes is below.
 
 #### Configuring scopes requested by the provider
 
-The provider can be configured with an `oauth_scopes` field containing a list of requested scopes. If `oauth_scopes` is _not_ set in the provider configuration, the provider will fall back to a default list of scopes, which are all the scopes needed to manage resources that can be provisioned by the provider ([see default scopes for v0.6.0 here](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/v0.6.0/internal/provider/provider.go#L17-L30)). If default scopes are used, the service account needs to be granted all of those scopes in Google Workspace.
+The provider can be configured with an `oauth_scopes` field containing a list of requested scopes. If `oauth_scopes` is _not_ set in the provider configuration, the provider will fall back to a default list of scopes, which are all the scopes needed to manage resources that can be provisioned by the provider ([see default scopes here](https://github.com/parente/terraform-provider-googleworkspace/blob/main/internal/provider/provider.go)). If default scopes are used, the service account needs to be granted all of those scopes in Google Workspace.
 
 The scopes declared in the provider's configuration need to match, or be a subset of, the scopes granted to the service account. If a provider is configured with scopes the service account isn't granted to use, the provider will receive a `401 Unauthorized` response when it requests an access token.
 
-->It's recommended to include `oath_scopes` in your provider configuration to make the requested scopes explicit and easier to debug issues.
+->It's recommended to include `oauth_scopes` in your provider configuration to make the requested scopes explicit and easier to debug issues.
 
 
 #### Impersonating a Google Workspace User
@@ -86,5 +97,11 @@ provider "googleworkspace" {
 ```
 
 You can also provide an exported service account key in the `credentials` parameter without specifying an `impersonated_user_email`.
+
+## Maintenance Scope & License
+
+`parente/googleworkspace` is a continual stabilization fork of the archived `hashicorp/googleworkspace` provider. It tracks Go, Terraform Plugin SDK, and Google Workspace API client updates to keep existing resources and data sources working, and does not add new features or expand API coverage.
+
+This provider is licensed under the Mozilla Public License Version 2.0 (MPL-2.0). See `LICENSE` and `NOTICE` in the [repository](https://github.com/parente/terraform-provider-googleworkspace) for attribution and full license details.
 
 {{ .SchemaMarkdown | trimspace }}
