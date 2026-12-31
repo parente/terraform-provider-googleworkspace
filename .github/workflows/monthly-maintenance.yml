@@ -1,0 +1,169 @@
+name: Monthly Maintenance
+
+on:
+  schedule:
+    # 3rd of each month at 09:00 UTC, shortly after monthly Dependabot updates.
+    - cron: "0 9 3 * *"
+  workflow_dispatch:
+    inputs:
+      instructions:
+        description: "Optional additional maintenance instructions"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  maintenance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Verify GEMINI_API_KEY secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "${GEMINI_API_KEY}" ]; then
+            echo "::error::GEMINI_API_KEY secret is not configured."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
+        with:
+          version: v2.14.0
+          install-only: true
+
+      - name: Gather maintenance context
+        run: |
+          mkdir -p .gemini
+          {
+            echo "=== INSTALLED GO ==="
+            go version
+            echo "=== REPO .go-version ==="
+            cat .go-version
+            echo "=== REPO go.mod go directive ==="
+            grep '^go ' go.mod
+            echo "=== INSTALLED TERRAFORM ==="
+            terraform version
+            echo "=== INSTALLED GOLANGCI-LINT ==="
+            golangci-lint --version
+            echo "=== AVAILABLE DIRECT GO MODULE UPDATES ==="
+            go list -m -u -f '{{if and (not .Indirect) .Update}}{{.Path}}: {{.Version}} -> {{.Update.Version}}{{end}}' all
+          } > .gemini/maintenance-context.txt
+
+      - name: Run Gemini CLI maintenance
+        id: gemini
+        uses: google-github-actions/run-gemini-cli@f77273f4c914e4bf38440cf36a0369cb64a37489 # v0.1.22
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ vars.GEMINI_MODEL }}
+          workflow_name: "monthly-maintenance"
+          settings: |-
+            {
+              "context": {
+                "fileName": ["AGENTS.md"]
+              },
+              "model": {
+                "maxSessionTurns": 40
+              },
+              "tools": {
+                "core": [
+                  "list_directory",
+                  "read_file",
+                  "write_file",
+                  "replace",
+                  "glob",
+                  "grep_search",
+                  "run_shell_command(go)",
+                  "run_shell_command(make)",
+                  "run_shell_command(golangci-lint)",
+                  "run_shell_command(terraform)",
+                  "run_shell_command(git status)",
+                  "run_shell_command(git diff)",
+                  "run_shell_command(git log)"
+                ]
+              }
+            }
+          prompt: |-
+            Follow AGENTS.md and .agents/skills/monthly-maintenance/SKILL.md to perform monthly continual-stabilization maintenance on this repository.
+
+            Read .gemini/maintenance-context.txt for current vs. available toolchain and dependency versions.
+
+            Additional instructions from workflow_dispatch (if any):
+            ${{ inputs.instructions }}
+
+            Requirements:
+            1. Update Go toolchain version in go.mod and .go-version if outdated, update Go dependencies with `go get -u ./...` and `go mod tidy`, and update `terraform_version` in .github/workflows/ci.yml if a newer stable Terraform minor series is available.
+            2. Audit changes in the 4 used `google.golang.org/api` packages (`admin/directory/v1`, `groupssettings/v1`, `chromepolicy/v1`, `gmail/v1`) and `github.com/hashicorp/terraform-plugin-sdk/v2`, fixing any compilation errors, lint issues, or deprecations in `internal/provider/` and `internal/provider/mock_server_test.go`.
+            3. Do NOT add new resources, data sources, or features. Do NOT edit `.agents/plans/`. Do NOT run `git commit` or `git push`.
+            4. Run `make fmt`, `make generate`, `make fmtcheck`, `make lint`, and `make test` and fix any issues until all pass.
+            5. End with a concise Markdown summary of every version bump, code change, and verification result for the PR description.
+
+      - name: Clean scratch dir and detect changes
+        id: changes
+        run: |
+          rm -rf .gemini
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify changes deterministically
+        if: steps.changes.outputs.has_changes == 'true'
+        run: |
+          make fmtcheck
+          make lint
+          make generate
+          DOCS_BEFORE=$(git diff -- docs/)
+          make generate
+          DOCS_AFTER=$(git diff -- docs/)
+          if [ "${DOCS_BEFORE}" != "${DOCS_AFTER}" ]; then
+            echo "::error::make generate is not idempotent."
+            exit 1
+          fi
+          make test
+
+      - name: Create or update signed maintenance PR
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@e5b5aa8e18f676760a46ca8f5678522165749f77 # v8.1.5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          sign-commits: true
+          branch: chore/monthly-maintenance
+          delete-branch: true
+          commit-message: "fix(maintenance): monthly toolchain and dependency maintenance"
+          title: "fix(maintenance): monthly toolchain and dependency maintenance"
+          body: |
+            Automated monthly stabilization maintenance generated by Gemini CLI.
+
+            ### Summary
+            ${{ steps.gemini.outputs.summary }}
+
+            ### Verification
+            Deterministic post-run checks passed (`make fmtcheck`, `make lint`, `make generate`, `make test`). This PR is left open for maintainer review.

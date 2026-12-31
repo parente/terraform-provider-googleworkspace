@@ -106,6 +106,6 @@ flowchart TD
 | Plan doc | Done | Merged as PR #3. Stored at `.agents/plans/20261231-stabilization-fork-setup.md` (`YYYYMMDD-<name>.md` naming). |
 | Stage 2 | Done | Merged as PR #4 (69 PASS, 0 FAIL, 0 SKIP). New mock tests caught and fixed a latent nil-pointer dereference in `flattenSmtpMsa` during import. |
 | Stage 3 | Done | Merged as PR #5. Applied repo settings and branch rulesets via `gh api` (kept `can_approve_pull_request_reviews: true` so GitHub Actions workflows can create PRs). |
-| Stage 4 | In Progress | Branch `ci/release-please` (also fixed README Terraform Registry badge and added CI badge). |
-| Stage 5 | Pending | — |
+| Stage 4 | Done | Merged as PR #6 (also fixed README Terraform Registry badge and added CI status badge). |
+| Stage 5 | In Progress | Branch `chore/agents-and-monthly-maintenance`. |
 | Stage 6 | Pending | — |
