@@ -95,6 +95,7 @@ flowchart TD
 - Auto-merge `release-please` patch Release PRs once GPG signing and Terraform Registry sync have been verified over several releases.
 - Migrate Gemini CLI authentication from `GEMINI_API_KEY` to short-lived GCP Workload Identity Federation credentials.
 - Make `govulncheck` a blocking required check in `CI` after the catch-up Go toolchain upgrade clears existing stdlib CVEs.
+- Run mutation testing against the offline mock test suite to verify assertions catch injected faults.
 
 ## Progress & Deviations Log
 
@@ -102,9 +103,9 @@ flowchart TD
 | --- | --- | --- |
 | Stage 0 | Done | Left GitHub fork network; Terraform Registry source link verified intact. |
 | Stage 1 | Done | Merged as PR #2 (`ba097cf`). GitHub kept PR numbering from pre-detachment PR #1. |
-| Plan doc | In Progress | Stored at `.agents/plans/20261231-stabilization-fork-setup.md` (`YYYYMMDD-<name>.md` naming per maintainer preference instead of `000-`). |
-| Stage 2 | Pending | Starting on branch `test/offline-mock-suite`. |
-| Stage 3 | Pending | — |
+| Plan doc | Done | Merged as PR #3. Stored at `.agents/plans/20261231-stabilization-fork-setup.md` (`YYYYMMDD-<name>.md` naming). |
+| Stage 2 | Done | Merged as PR #4 (69 PASS, 0 FAIL, 0 SKIP). New mock tests caught and fixed a latent nil-pointer dereference in `flattenSmtpMsa` during import. |
+| Stage 3 | In Progress | Branch `ci/hardened-ci-and-dependabot` (also fixed 2 minor legacy `misspell`/`unconvert` lint findings). |
 | Stage 4 | Pending | — |
 | Stage 5 | Pending | — |
 | Stage 6 | Pending | — |

@@ -1,0 +1,38 @@
+name: Dependabot Auto-Merge
+
+on:
+  workflow_run:
+    # Must match the workflow `name:` field in .github/workflows/ci.yml.
+    # `gh pr merge --auto` waits for all required checks on main.
+    workflows: ['CI']
+    types: [completed]
+
+permissions:
+  pull-requests: write
+  contents: write
+
+jobs:
+  enable-auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Verify the triggering workflow succeeded on a PR event initiated by dependabot[bot].
+    # Never checkout or execute PR code in this workflow.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    steps:
+      - name: Enable auto-merge on verified Dependabot PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          PR_URL=$(gh api "repos/${REPO}/commits/${HEAD_SHA}/pulls" \
+            --jq '.[] | select(.state == "open" and .user.login == "dependabot[bot]" and .head.repo.full_name == env.REPO) | .html_url' \
+            | head -n1)
+          if [ -z "$PR_URL" ]; then
+            echo "No matching open same-repo Dependabot PR found for ${HEAD_SHA}."
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
