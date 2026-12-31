@@ -148,13 +148,39 @@ jobs:
           ) 2>&1 | tee .gemini/check-output.txt
           STATUS=${PIPESTATUS[0]}
           set -e
-          go run golang.org/x/vuln/cmd/govulncheck@latest ./... > .gemini/govulncheck-output.txt 2>&1 || true
           if [ "${STATUS}" -eq 0 ]; then
             echo "passed=true" >> "${GITHUB_OUTPUT}"
           else
             echo "::warning::Deterministic baseline checks failed (exit ${STATUS}); invoking Gemini CLI for remediation."
             echo "passed=false" >> "${GITHUB_OUTPUT}"
           fi
+
+      - name: Run govulncheck
+        id: vulncheck
+        shell: bash
+        run: |
+          mkdir -p .gemini
+          set +e
+          go run golang.org/x/vuln/cmd/govulncheck@latest ./... > .gemini/govulncheck-output.txt 2>&1
+          VULN_STATUS=$?
+          set -e
+          cat .gemini/govulncheck-output.txt
+          if [ "${VULN_STATUS}" -eq 0 ]; then
+            SUMMARY="No reachable vulnerabilities found."
+          else
+            echo "::warning::govulncheck detected reachable vulnerabilities (exit ${VULN_STATUS}). Review the workflow summary, or dispatch Monthly Maintenance with cooldown_days=0 for an immediate Go patch."
+            SUMMARY="Reachable vulnerabilities detected (exit ${VULN_STATUS}); see workflow run summary for full output."
+          fi
+          echo "summary=${SUMMARY}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "### Vulnerability Check (govulncheck)"
+            echo
+            echo "${SUMMARY}"
+            echo
+            echo '```text'
+            cat .gemini/govulncheck-output.txt
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Decide whether Gemini CLI is needed
         id: gate
@@ -259,7 +285,7 @@ jobs:
         id: changes
         shell: bash
         run: |
-          rm -rf .gemini
+          rm -rf .gemini gemini-artifacts
           if [ -n "$(git status --porcelain)" ]; then
             echo "has_changes=true" >> "${GITHUB_OUTPUT}"
           else
@@ -297,6 +323,9 @@ jobs:
 
             ### Deterministic Toolchain Updates
             ${{ steps.apply.outputs.toolchain_summary }}
+
+            ### Vulnerability Check (govulncheck)
+            ${{ steps.vulncheck.outputs.summary }}
 
             ### Gemini CLI Remediation / Audit
             ${{ steps.gemini.outputs.summary || 'Not invoked — deterministic toolchain updates passed all checks cleanly.' }}
