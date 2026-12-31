@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -13,7 +14,7 @@ func TestConsistencyCheckReachedConsistency(t *testing.T) {
 	numInserts := 3
 
 	cc := consistencyCheck{
-		timeout:        time.Duration(time.Minute * 5),
+		timeout:        time.Minute * 5,
 		currConsistent: 1,
 		etagChanges:    1,
 		lastEtag:       "12345",

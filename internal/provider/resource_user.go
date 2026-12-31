@@ -1,4 +1,5 @@
 // Copyright (c) HashiCorp, Inc.
+// Copyright (c) 2026 Peter Parente
 // SPDX-License-Identifier: MPL-2.0
 
 package googleworkspace
@@ -69,7 +70,7 @@ func diffSuppressCustomSchemas(_, _, _ string, d *schema.ResourceData) bool {
 	// 	}
 	// }
 	//
-	// into a 2 dimentional map[string]map[string]string
+	// into a 2 dimensional map[string]map[string]string
 	//
 	// {
 	// 	"a": {
