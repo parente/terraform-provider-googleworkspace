@@ -53,8 +53,8 @@ See the [migration guide](docs/guides/migration_guide.md) for additional details
 ### Prerequisites
 
 - [Go](https://go.dev/dl/) (version specified in [`.go-version`](.go-version) and [`go.mod`](go.mod))
-- [Terraform](https://developer.hashicorp.com/terraform/install) (for `make generate` documentation generation)
-- [golangci-lint](https://golangci-lint.run/) (for `make lint`)
+- [Terraform](https://developer.hashicorp.com/terraform/install) (version specified in [`.terraform-version`](.terraform-version), for `make generate` documentation generation)
+- [golangci-lint](https://golangci-lint.run/) (version specified in [`.golangci-lint-version`](.golangci-lint-version), for `make lint`)
 
 ### Common Commands
 
@@ -79,7 +79,7 @@ make generate   # Format examples, regenerate docs/, and strip license headers f
 ### Monthly Checklist (in order)
 
 1. **Check Dependabot PRs (usually hands-off):** Green PRs merge automatically. If one fails `CI` (for example, due to an upstream deprecation), push a fix commit to it and merge it, or trigger `Monthly Maintenance` with instructions to remediate it.
-2. **Review & merge `Monthly Maintenance` PR (if open):** Inspect the deterministic toolchain summary, diff, and Gemini remediation summary (if invoked). Because `GITHUB_TOKEN`-created PRs do not auto-trigger `CI`, close and reopen the PR to run `CI` (or rely on the workflow's deterministic verification step and merge with Admin bypass).
+2. **Review & merge `Monthly Maintenance` PR (if open):** Inspect the deterministic toolchain summary, diff, and Gemini remediation summary (if invoked). Because `GITHUB_TOKEN`-created PRs do not auto-trigger `CI`, approve the pending workflow runs in the GitHub PR UI so `CI` runs before merging.
 3. **Review & merge `Release Please` PR (when ready to publish):** Confirm `CHANGELOG.md` and the version bump. GoReleaser only builds, GPG-signs, and publishes when repository variable `RELEASE_ENABLED` is `true` and valid `GPG_PRIVATE_KEY` / `PASSPHRASE` secrets are configured (otherwise the release stays a draft). Once published, the Terraform Registry syncs automatically.
 4. **Periodic housekeeping:** Review `govulncheck` output in the `Monthly Maintenance` workflow summary or PR description (if an urgent Go stdlib patch needs immediate pickup, dispatch `Monthly Maintenance` with `cooldown_days: "0"`), rotate `GEMINI_API_KEY` and GPG signing keys as needed, and track follow-ups in [`.agents/plans/`](.agents/plans/).
 

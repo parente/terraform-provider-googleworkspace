@@ -21,6 +21,7 @@ Perform routine stabilization updates without expanding provider capabilities.
      go run ./scripts/toolchain --cooldown-days=7
      go run ./scripts/toolchain --cooldown-days=7 --apply
      ```
+   - `scripts/toolchain --apply` updates `.go-version`, `go.mod`, `.terraform-version`, and `.golangci-lint-version` (without modifying `.github/workflows/`).
    - Do **not** bump Go, Terraform, or `golangci-lint` to releases newer than the configured cooldown window.
 
 3. **Respect Dependabot ownership of Go modules**

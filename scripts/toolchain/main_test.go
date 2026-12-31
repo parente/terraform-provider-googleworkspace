@@ -17,34 +17,7 @@ import (
 	"time"
 )
 
-const sampleCIWorkflow = `name: CI
-jobs:
-  build:
-    steps:
-      - name: Run linters
-        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
-        with:
-          version: v2.14.0
-      - name: Validate GoReleaser config
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: "~> v2"
-          args: check
-  generate:
-    steps:
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.2"
-          terraform_wrapper: false
-  test:
-    steps:
-      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: "1.17.*"
-          terraform_wrapper: false
-`
-
-func writeFixtureRepo(t *testing.T, dotGo, goMod, ciYAML string) string {
+func writeFixtureRepo(t *testing.T, dotGo, goMod, dotTF, dotLint string) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".go-version"), []byte(dotGo), 0o644); err != nil {
@@ -53,12 +26,11 @@ func writeFixtureRepo(t *testing.T, dotGo, goMod, ciYAML string) string {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0o644); err != nil {
 		t.Fatalf("writing go.mod: %v", err)
 	}
-	wfDir := filepath.Join(dir, ".github", "workflows")
-	if err := os.MkdirAll(wfDir, 0o755); err != nil {
-		t.Fatalf("creating workflow dir: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".terraform-version"), []byte(dotTF), 0o644); err != nil {
+		t.Fatalf("writing .terraform-version: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(wfDir, "ci.yml"), []byte(ciYAML), 0o644); err != nil {
-		t.Fatalf("writing ci.yml: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".golangci-lint-version"), []byte(dotLint), 0o644); err != nil {
+		t.Fatalf("writing .golangci-lint-version: %v", err)
 	}
 	return dir
 }
@@ -87,10 +59,6 @@ func TestParseAndCompareSemver(t *testing.T) {
 		if got, ok := parseSemver(in); ok {
 			t.Errorf("parseSemver(%q) = (%v, true), want false", in, got)
 		}
-	}
-
-	if got, ok := parseTerraformFloor("1.17.*"); !ok || got != (semver{1, 17, 0}) {
-		t.Errorf("parseTerraformFloor(\"1.17.*\") = (%v, %v), want ({1 17 0}, true)", got, ok)
 	}
 
 	if compareSemver(semver{1, 27, 4}, semver{1, 27, 5}) != -1 {
@@ -176,7 +144,7 @@ func TestResolve_CooldownAndOrdering(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	repo := writeFixtureRepo(t, "1.24.6\n", "module example.com/test\n\ngo 1.26.0\n", sampleCIWorkflow)
+	repo := writeFixtureRepo(t, "1.24.6\n", "module example.com/test\n\ngo 1.26.0\n", "1.17.2\n", "v2.14.0\n")
 	r := &resolver{
 		httpClient:          srv.Client(),
 		now:                 func() time.Time { return now },
@@ -239,7 +207,7 @@ func TestResolve_NoDowngradeAndGoSync(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	repo := writeFixtureRepo(t, "1.24.6\n", "module example.com/test\n\ngo 1.26.0\n", sampleCIWorkflow)
+	repo := writeFixtureRepo(t, "1.24.6\n", "module example.com/test\n\ngo 1.26.0\n", "1.17.2\n", "v2.14.0\n")
 	r := &resolver{
 		httpClient:          srv.Client(),
 		now:                 func() time.Time { return now },
@@ -259,74 +227,188 @@ func TestResolve_NoDowngradeAndGoSync(t *testing.T) {
 	if !got.Go.Changed {
 		t.Error("expected Go.Changed = true to sync .go-version from 1.24.6 to 1.26.0")
 	}
-	if got.Terraform.Target != "1.17.2" || !got.Terraform.Changed {
-		t.Errorf("unexpected Terraform result: %+v (want target 1.17.2, changed true to sync 1.17.*)", got.Terraform)
+	if got.Terraform.Target != "1.17.2" || got.Terraform.Changed {
+		t.Errorf("unexpected Terraform result: %+v (want target 1.17.2, changed false)", got.Terraform)
 	}
 	if got.GolangciLint.Target != "v2.14.0" || got.GolangciLint.Changed {
 		t.Errorf("unexpected golangci-lint result: %+v", got.GolangciLint)
 	}
 }
 
-func TestApplyUpdates_PreservesUnrelatedYAML(t *testing.T) {
+func TestReadCurrentVersions_Errors(t *testing.T) {
 	t.Parallel()
 
-	goMod := "module example.com/test\n\ngo 1.26.0\n\ntoolchain go1.26.2\n\nrequire ()\n"
-	repo := writeFixtureRepo(t, "1.24.6\n", goMod, sampleCIWorkflow)
-
-	res := result{
-		Go: toolResult{
-			Current: "1.26.0",
-			Target:  "1.27.5",
-			Changed: true,
+	cases := []struct {
+		name        string
+		removeFile  string
+		dotTF       string
+		dotLint     string
+		errContains string
+	}{
+		{
+			name:        "missing terraform version file",
+			removeFile:  ".terraform-version",
+			dotTF:       "1.17.3\n",
+			dotLint:     "v2.14.0\n",
+			errContains: ".terraform-version",
 		},
-		Terraform: toolResult{
-			Current: "1.17.2",
-			Target:  "1.17.4",
-			Changed: true,
+		{
+			name:        "invalid terraform version",
+			dotTF:       "1.17.*\n",
+			dotLint:     "v2.14.0\n",
+			errContains: "invalid Terraform version",
 		},
-		GolangciLint: toolResult{
-			Current: "v2.14.0",
-			Target:  "v2.16.0",
-			Changed: true,
+		{
+			name:        "missing golangci-lint version file",
+			removeFile:  ".golangci-lint-version",
+			dotTF:       "1.17.3\n",
+			dotLint:     "v2.14.0\n",
+			errContains: ".golangci-lint-version",
 		},
-		HasToolchainUpdates: true,
+		{
+			name:        "invalid golangci-lint version",
+			dotTF:       "1.17.3\n",
+			dotLint:     "not-a-semver\n",
+			errContains: "invalid golangci-lint version",
+		},
 	}
 
-	if err := applyUpdates(repo, res); err != nil {
-		t.Fatalf("applyUpdates error: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo := writeFixtureRepo(t, "1.27.5\n", "module example.com/test\n\ngo 1.27.5\n", tc.dotTF, tc.dotLint)
+			if tc.removeFile != "" {
+				if err := os.Remove(filepath.Join(repo, tc.removeFile)); err != nil {
+					t.Fatalf("removing %s: %v", tc.removeFile, err)
+				}
+			}
+			_, err := readCurrentVersions(repo)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.errContains)
+			}
+			if !strings.Contains(err.Error(), tc.errContains) {
+				t.Errorf("error = %q, want substring %q", err.Error(), tc.errContains)
+			}
+		})
 	}
+}
 
-	dotGo, err := os.ReadFile(filepath.Join(repo, ".go-version"))
-	if err != nil {
-		t.Fatalf("reading .go-version: %v", err)
-	}
-	if string(dotGo) != "1.27.5\n" {
-		t.Errorf(".go-version = %q, want %q", string(dotGo), "1.27.5\n")
-	}
+func TestApplyUpdates(t *testing.T) {
+	t.Parallel()
 
-	updatedGoMod, err := os.ReadFile(filepath.Join(repo, "go.mod"))
-	if err != nil {
-		t.Fatalf("reading go.mod: %v", err)
-	}
-	wantGoMod := "module example.com/test\n\ngo 1.27.5\n\nrequire ()\n"
-	if string(updatedGoMod) != wantGoMod {
-		t.Errorf("go.mod =\n%q\nwant:\n%q", string(updatedGoMod), wantGoMod)
-	}
+	t.Run("full update", func(t *testing.T) {
+		t.Parallel()
 
-	updatedCI, err := os.ReadFile(filepath.Join(repo, ".github", "workflows", "ci.yml"))
-	if err != nil {
-		t.Fatalf("reading ci.yml: %v", err)
-	}
-	ciStr := string(updatedCI)
-	if strings.Count(ciStr, `terraform_version: "1.17.4"`) != 2 {
-		t.Errorf("expected 2 updated terraform_version lines in ci.yml:\n%s", ciStr)
-	}
-	if !strings.Contains(ciStr, "          version: v2.16.0\n") {
-		t.Errorf("expected updated golangci-lint version in ci.yml:\n%s", ciStr)
-	}
-	if !strings.Contains(ciStr, `          version: "~> v2"`) {
-		t.Errorf("goreleaser-action version must remain untouched in ci.yml:\n%s", ciStr)
-	}
+		goMod := "module example.com/test\n\ngo 1.26.0\n\ntoolchain go1.26.2\n\nrequire ()\n"
+		repo := writeFixtureRepo(t, "1.24.6\n", goMod, "1.17.2\n", "v2.14.0\n")
+
+		res := result{
+			Go: toolResult{
+				Current: "1.26.0",
+				Target:  "1.27.5",
+				Changed: true,
+			},
+			Terraform: toolResult{
+				Current: "1.17.2",
+				Target:  "1.17.4",
+				Changed: true,
+			},
+			GolangciLint: toolResult{
+				Current: "v2.14.0",
+				Target:  "v2.16.0",
+				Changed: true,
+			},
+			HasToolchainUpdates: true,
+		}
+
+		if err := applyUpdates(repo, res); err != nil {
+			t.Fatalf("applyUpdates error: %v", err)
+		}
+
+		dotGo, err := os.ReadFile(filepath.Join(repo, ".go-version"))
+		if err != nil {
+			t.Fatalf("reading .go-version: %v", err)
+		}
+		if string(dotGo) != "1.27.5\n" {
+			t.Errorf(".go-version = %q, want %q", string(dotGo), "1.27.5\n")
+		}
+
+		updatedGoMod, err := os.ReadFile(filepath.Join(repo, "go.mod"))
+		if err != nil {
+			t.Fatalf("reading go.mod: %v", err)
+		}
+		wantGoMod := "module example.com/test\n\ngo 1.27.5\n\nrequire ()\n"
+		if string(updatedGoMod) != wantGoMod {
+			t.Errorf("go.mod =\n%q\nwant:\n%q", string(updatedGoMod), wantGoMod)
+		}
+
+		dotTF, err := os.ReadFile(filepath.Join(repo, ".terraform-version"))
+		if err != nil {
+			t.Fatalf("reading .terraform-version: %v", err)
+		}
+		if string(dotTF) != "1.17.4\n" {
+			t.Errorf(".terraform-version = %q, want %q", string(dotTF), "1.17.4\n")
+		}
+
+		dotLint, err := os.ReadFile(filepath.Join(repo, ".golangci-lint-version"))
+		if err != nil {
+			t.Fatalf("reading .golangci-lint-version: %v", err)
+		}
+		if string(dotLint) != "v2.16.0\n" {
+			t.Errorf(".golangci-lint-version = %q, want %q", string(dotLint), "v2.16.0\n")
+		}
+
+		if _, err := os.Stat(filepath.Join(repo, ".github", "workflows", "ci.yml")); !os.IsNotExist(err) {
+			t.Errorf("expected ci.yml not to be created/modified, stat err = %v", err)
+		}
+	})
+
+	t.Run("partial update touches only changed file", func(t *testing.T) {
+		t.Parallel()
+
+		goMod := "module example.com/test\n\ngo 1.27.5\n"
+		repo := writeFixtureRepo(t, "1.27.5\n", goMod, "1.17.3\n", "v2.14.0\n")
+
+		res := result{
+			Go: toolResult{
+				Current: "1.27.5",
+				Target:  "1.27.5",
+				Changed: false,
+			},
+			Terraform: toolResult{
+				Current: "1.17.3",
+				Target:  "1.17.3",
+				Changed: false,
+			},
+			GolangciLint: toolResult{
+				Current: "v2.14.0",
+				Target:  "v2.16.0",
+				Changed: true,
+			},
+			HasToolchainUpdates: true,
+		}
+
+		if err := applyUpdates(repo, res); err != nil {
+			t.Fatalf("applyUpdates error: %v", err)
+		}
+
+		dotGo, err := os.ReadFile(filepath.Join(repo, ".go-version"))
+		if err != nil || string(dotGo) != "1.27.5\n" {
+			t.Errorf(".go-version = %q (err %v), want unchanged 1.27.5\\n", string(dotGo), err)
+		}
+		updatedGoMod, err := os.ReadFile(filepath.Join(repo, "go.mod"))
+		if err != nil || string(updatedGoMod) != goMod {
+			t.Errorf("go.mod = %q (err %v), want unchanged %q", string(updatedGoMod), err, goMod)
+		}
+		dotTF, err := os.ReadFile(filepath.Join(repo, ".terraform-version"))
+		if err != nil || string(dotTF) != "1.17.3\n" {
+			t.Errorf(".terraform-version = %q (err %v), want unchanged 1.17.3\\n", string(dotTF), err)
+		}
+		dotLint, err := os.ReadFile(filepath.Join(repo, ".golangci-lint-version"))
+		if err != nil || string(dotLint) != "v2.16.0\n" {
+			t.Errorf(".golangci-lint-version = %q (err %v), want v2.16.0\\n", string(dotLint), err)
+		}
+	})
 }
 
 func TestWriteGithubOutputAndSummary(t *testing.T) {
@@ -409,7 +491,7 @@ func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestResolveAll_ValidationAndOverrides(t *testing.T) {
 	t.Parallel()
 
-	repo := writeFixtureRepo(t, "1.27.5\n", "module example.com/test\n\ngo 1.27.5\n", sampleCIWorkflow)
+	repo := writeFixtureRepo(t, "1.27.5\n", "module example.com/test\n\ngo 1.27.5\n", "1.17.2\n", "v2.14.0\n")
 	r := &resolver{
 		httpClient: &http.Client{
 			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -475,7 +557,7 @@ func TestResolveAll_ValidationAndOverrides(t *testing.T) {
 func TestRun_EndToEndOfflineOverrides(t *testing.T) {
 	t.Parallel()
 
-	repo := writeFixtureRepo(t, "1.26.0\n", "module example.com/test\n\ngo 1.26.0\n", sampleCIWorkflow)
+	repo := writeFixtureRepo(t, "1.26.0\n", "module example.com/test\n\ngo 1.26.0\n", "1.17.2\n", "v2.14.0\n")
 	outPath := filepath.Join(t.TempDir(), "github_output")
 	summaryPath := filepath.Join(t.TempDir(), "summary.md")
 
@@ -507,6 +589,14 @@ func TestRun_EndToEndOfflineOverrides(t *testing.T) {
 	dotGo, err := os.ReadFile(filepath.Join(repo, ".go-version"))
 	if err != nil || string(dotGo) != "1.27.5\n" {
 		t.Errorf(".go-version = %q (err %v), want 1.27.5\\n", string(dotGo), err)
+	}
+	dotTF, err := os.ReadFile(filepath.Join(repo, ".terraform-version"))
+	if err != nil || string(dotTF) != "1.17.3\n" {
+		t.Errorf(".terraform-version = %q (err %v), want 1.17.3\\n", string(dotTF), err)
+	}
+	dotLint, err := os.ReadFile(filepath.Join(repo, ".golangci-lint-version"))
+	if err != nil || string(dotLint) != "v2.16.0\n" {
+		t.Errorf(".golangci-lint-version = %q (err %v), want v2.16.0\\n", string(dotLint), err)
 	}
 	summary, err := os.ReadFile(summaryPath)
 	if err != nil || !strings.Contains(string(summary), "released 2026-12-08") {
