@@ -1,8 +1,13 @@
-## 0.8.0 (September 7, 2025)
+# Changelog
 
-IMPROVEMENTS:
+## [0.8.0](https://github.com/parente/terraform-provider-googleworkspace/compare/v0.7.0...v0.8.0) (2025-09-07)
 
-* project: updated to golang 1.24 and latest third-party package versions ([#1](https://github.com/parente/terraform-provider-googleworkspace/pull/1))
+### Improvements
+
+* Initial fork release published as `parente/googleworkspace`, updating the Go module path, GitHub Actions CI/release workflows, and provider documentation ([#1](https://github.com/parente/terraform-provider-googleworkspace/pull/1))
+* Upgraded Go toolchain to `1.24.6` and updated third-party dependencies (`google.golang.org/api`, `terraform-plugin-sdk/v2`, `terraform-plugin-docs`) ([#1](https://github.com/parente/terraform-provider-googleworkspace/pull/1))
+* Fixed linter and upstream dependency deprecation issues ([#1](https://github.com/parente/terraform-provider-googleworkspace/pull/1))
+* Included upstream HashiCorp MPL-2.0 license headers and GoReleaser `LICENSE.txt` archive bundling merged prior to archival
 
 ## 0.7.0 (June 10, 2022)
 
