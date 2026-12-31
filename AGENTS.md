@@ -54,6 +54,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 
 - `fix:` / `fix(deps):` / `fix(maintenance):` — triggers a patch release PR via `release-please`.
 - `chore:`, `ci:`, `docs:`, `test:`, `refactor:` — maintenance commits; do not trigger a release.
+- **Squash-only merges:** The repository enforces squash-only merges with `PR_TITLE` as the commit subject and `COMMIT_MESSAGES` in the body. **Each PR title directly determines the release type** parsed by `release-please` (while full branch commit messages remain preserved in the squash commit body on `main`). Always give every PR an accurate Conventional Commit title, and keep release-triggering fixes separate from non-releasing maintenance PRs.
 - Releases use `draft: true` in `release-please-config.json` and are GPG-signed and published atomically by `.github/workflows/release.yml` when `vars.RELEASE_ENABLED == 'true'`.
 
 ## Pitfalls

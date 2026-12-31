@@ -32,6 +32,8 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `fix:` / `fix(deps):` — bug fixes or Go module updates (triggers a patch release when automated releases are enabled)
 - `chore:` / `ci:` / `docs:` / `test:` / `refactor:` — maintenance changes (no release)
 
+This repository enforces **squash-only merges** with the PR title (`PR_TITLE`) as the commit subject and branch commit messages (`COMMIT_MESSAGES`) in the body. Make sure each PR title uses Conventional Commits, as it determines the commit subject on `main` and the resulting release type.
+
 ## Licensing & Copyright Headers
 
 All code in this repository is licensed under the Mozilla Public License Version 2.0 (MPL-2.0). See [`LICENSE`](../LICENSE) and [`NOTICE`](../NOTICE).
