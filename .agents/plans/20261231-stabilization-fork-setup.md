@@ -17,11 +17,11 @@ Set up `parente/terraform-provider-googleworkspace` as a standalone, low-touch, 
 
 ```mermaid
 flowchart TD
-    D["Dependabot (monthly, grouped, 7d cooldown)<br/>gomod -> fix(deps):<br/>actions -> chore(deps):"] -->|"signed PR"| CI["CI Workflow<br/>Build and Lint / Validate Docs / Unit Tests"]
+    D["Dependabot (monthly, grouped, 7d cooldown)<br/>all gomod (direct + indirect) -> fix(deps):<br/>actions -> chore(deps):"] -->|"signed PR"| CI["CI Workflow<br/>Build and Lint / Validate Docs / Unit Tests"]
     CI -->|"workflow_run: success<br/>actor == dependabot[bot]"| AM["Dependabot Auto-Merge<br/>gh pr merge --auto --squash"]
     AM -->|"merges when required checks pass"| MAIN["main"]
 
-    M["Monthly Maintenance (1x/mo + manual)<br/>Go/TF bump + Gemini CLI audit/fix"] -->|"signed PR via create-pull-request<br/>(human review)"| MAIN
+    M["Monthly Maintenance (1x/mo + manual)<br/>deterministic 7d-cooldown Go/TF/golangci-lint bump<br/>+ conditional Gemini CLI remediation"] -->|"signed PR via create-pull-request<br/>(human review)"| MAIN
 
     MAIN -->|"push with fix:/feat:"| RP["Release Please<br/>opens/updates Release PR + CHANGELOG"]
     RP -->|"human merges Release PR (crawl phase)<br/>creates tag + draft release"| GATE{"vars.RELEASE_ENABLED == 'true'?"}
@@ -38,6 +38,7 @@ flowchart TD
 - **Signed commits preserved on `main`:** Keep `required_signatures` enabled. Local commits are SSH-signed; Dependabot, `release-please`, and `peter-evans/create-pull-request` (`sign-commits: true`) create GitHub-signed commits. Admin bypass (`actor_id: 5`) is configured for emergency recovery only.
 - **Atomic releases:** `release-please` creates draft releases (`draft: true`) so the Terraform Registry never indexes an incomplete release before GoReleaser uploads GPG-signed artifacts; `release.yml` publishes atomically via `gh release edit --draft=false`.
 - **Advisory vulnerability scanning initially:** `govulncheck ./...` runs with `continue-on-error: true` in `CI` until the automated catch-up Go toolchain upgrade clears known stdlib CVEs in Go 1.24.6.
+- **7-day cooldown & deterministic-first updates:** Dependabot owns all Go module updates (direct and indirect) and GitHub Actions under a 7-day cooldown (`cooldown.default-days: 7`). `Monthly Maintenance` resolves Go, Terraform, and `golangci-lint` upgrades deterministically via `scripts/toolchain/` with the same 7-day minimum release age, runs baseline checks without invoking AI, and invokes Gemini CLI only when baseline checks fail or when `instructions` / `force_ai_audit` are passed.
 - **Standards-based agent assets:** Repository skills live under `.agents/skills/` and plans under `.agents/plans/YYYYMMDD-<name>.md`; root `AGENTS.md` documents scope, commands, and pitfalls for both local agents and GitHub Actions Gemini CLI.
 
 ## Sequenced Stages
@@ -82,12 +83,13 @@ flowchart TD
    - Add root `AGENTS.md` (referencing `.agents/plans/` for design history and plans) plus `.agents/skills/monthly-maintenance/SKILL.md` and `.agents/skills/docs-and-examples/SKILL.md`.
 2. `ci(maintenance): add monthly Gemini CLI maintenance workflow`
    - Add `.github/workflows/monthly-maintenance.yml` using pinned `google-github-actions/run-gemini-cli` (`secrets.GEMINI_API_KEY`), deterministic post-Gemini verification, and `peter-evans/create-pull-request` (`sign-commits: true`) opening a human-reviewed PR.
+3. Follow-up refinement (`ci/deterministic-toolchain-cooldown`): add stdlib-only `scripts/toolchain/` cooldown resolver (7-day minimum release age for Go, Terraform, and `golangci-lint`), expand Dependabot `gomod` to `dependency-type: "all"`, pin `terraform_version` in `ci.yml` (`generate` and `test`), align `vulncheck` to `go-version-file: "go.mod"`, and gate Gemini CLI in `monthly-maintenance.yml` to run only on failed baseline checks or explicit manual `instructions` / `force_ai_audit`.
 
 ### Stage 6 — Activation, Automated Catch-Up & First Release
 1. Enable Dependabot vulnerability alerts, security updates, and version updates.
 2. Add repository secret `GEMINI_API_KEY` (and optional `GEMINI_MODEL` variable).
 3. Validate Dependabot's first grouped PRs auto-merge cleanly after `CI` passes.
-4. Trigger `Monthly Maintenance` via `workflow_dispatch` to catch up Go, Terraform matrix, and `google.golang.org/api`, then review and merge.
+4. Trigger `Monthly Maintenance` via `workflow_dispatch` to catch up Go, Terraform matrix, and `golangci-lint`, then review and merge.
 5. Rotate GPG signing key, upload public key to Terraform Registry, update `GPG_PRIVATE_KEY` and `PASSPHRASE` secrets, set `RELEASE_ENABLED=true`, and merge the `release-please` PR to publish `v0.8.1`.
 
 ## Walk / Run Follow-Ups (Deferred)
@@ -107,5 +109,5 @@ flowchart TD
 | Stage 2 | Done | Merged as PR #4 (69 PASS, 0 FAIL, 0 SKIP). New mock tests caught and fixed a latent nil-pointer dereference in `flattenSmtpMsa` during import. |
 | Stage 3 | Done | Merged as PR #5. Applied repo settings and branch rulesets via `gh api` (kept `can_approve_pull_request_reviews: true` so GitHub Actions workflows can create PRs). |
 | Stage 4 | Done | Merged as PR #6 (also fixed README Terraform Registry badge and added CI status badge). |
-| Stage 5 | In Progress | Branch `chore/agents-and-monthly-maintenance`. |
-| Stage 6 | Pending | — |
+| Stage 5 | Done | Merged as PR #8. |
+| Stage 6 | In Progress | Dependabot activated; PR #10 patched for `oauth2` v0.36.0 `SA1019` deprecation & merged; PR #11 added README Maintainer Runbook & merged; PR #9 rebased & auto-merged cleanly via `Dependabot Auto-Merge`. First `Monthly Maintenance` run `52993502044` succeeded and PR #12 was merged (`a1c03f2`, Go `1.27.5` + indirect updates). Added deterministic 7-day cooldown resolver & conditional Gemini remediation in `ci/deterministic-toolchain-cooldown`. Remaining: merge the cooldown PR, then rotate GPG key & set `RELEASE_ENABLED=true` to publish PR #7 (`v0.8.1`). |

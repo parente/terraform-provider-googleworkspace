@@ -15,7 +15,7 @@
 - `templates/` — `tfplugindocs` templates (`index.md.tmpl`, `guides/upgrade_guide.md`).
 - `examples/` — Terraform and import examples embedded into docs (keep MPL-2.0 headers here).
 - `docs/` — **generated** registry docs (never hand-edit; regenerate with `make generate`).
-- `scripts/` — `gofmtcheck.sh` and `strip-doc-headers.go` (strips copyright headers only inside fenced code blocks in `docs/`).
+- `scripts/` — `gofmtcheck.sh`, `strip-doc-headers.go` (strips copyright headers only inside fenced code blocks in `docs/`), and `toolchain/` (cooldown-aware Go/Terraform/`golangci-lint` version resolver).
 - `.github/` — `CI`, `Dependabot`, `Dependabot Auto-Merge`, `Release Please`, `Release`, and `Monthly Maintenance` workflows.
 - `.agents/skills/` — reusable task runbooks (`monthly-maintenance`, `docs-and-examples`).
 - `.agents/plans/` — dated design plans and history (`YYYYMMDD-<name>.md`). Check each plan's `Status:` header; do not treat completed plans as active tasks.
