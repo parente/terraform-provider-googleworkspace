@@ -8,7 +8,7 @@ build: fmtcheck
 
 fmt:
 	@echo "==> Fixing source code with gofmt..."
-	gofmt -w -s ./internal/provider
+	gofmt -w -s .
 
 # Currently required by tf-deploy compile
 fmtcheck:
@@ -16,11 +16,12 @@ fmtcheck:
 	@sh -c "'$(CURDIR)/scripts/gofmtcheck.sh'"
 
 generate: build
-	go generate  ./...
+	go generate ./...
+	go run ./scripts/strip-doc-headers.go ./docs
 
 lint:
 	@echo "==> Checking source code against linters..."
-	@golangci-lint run ./internal/provider
+	@golangci-lint run ./...
 
 sweep:
 	@echo "WARNING: This will destroy infrastructure. Use only in development accounts."

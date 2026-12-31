@@ -13,9 +13,6 @@ User resource manages Google Workspace Users. User resides under the `https://ww
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 resource "googleworkspace_schema" "birthday" {
   schema_name = "birthday"
 
@@ -406,8 +403,5 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 terraform import googleworkspace_user.dwight 123456789012345678901
 ```

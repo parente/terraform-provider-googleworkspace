@@ -1,101 +1,74 @@
-
-<!-- archived-provider -->
->Please note: This Terraform provider is archived, per our [provider archiving process](https://terraform.io/docs/internals/archiving.html). What does this mean?
->1. The code repository and all commit history will still be available.
->1. Existing released binaries will remain available on the releases site.
->1. Issues and pull requests are not being monitored.
->1. New releases will not be published.
->
->If anyone from the community or an interested third party is willing to maintain it, they can fork the repository and [publish it](https://www.terraform.io/docs/registry/providers/publishing.html) to the Terraform Registry. If you are interested in maintaining this provider, please reach out to the [Terraform Provider Development Program](https://www.terraform.io/guides/terraform-provider-development-program.html) at *terraform-provider-dev@hashicorp.com*.
-
-
-
 # Terraform Provider Google Workspace
-<a href="https://terraform.io">
-    <img src="https://cdn.rawgit.com/hashicorp/terraform-website/master/content/source/assets/images/logo-hashicorp.svg" alt="Terraform logo" align="right" height="50" />
-</a>
 
-![Status: Tech Preview](https://img.shields.io/badge/status-experimental-EAAA32) [![Releases](https://img.shields.io/github/release/hashicorp/terraform-provider-googleworkspace.svg)](https://github.com/hashicorp/terraform-provider-googleworkspace/releases)
-[![LICENSE](https://img.shields.io/github/license/hashicorp/terraform-provider-googleworkspace.svg)](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/LICENSE)![Unit tests](https://github.com/hashicorp/terraform-provider-googleworkspace/workflows/Unit%20tests/badge.svg)
+[![Terraform Registry](https://img.shields.io/terraform/v/parente/googleworkspace)](https://registry.terraform.io/providers/parente/googleworkspace/latest)
+[![Releases](https://img.shields.io/github/v/release/parente/terraform-provider-googleworkspace)](https://github.com/parente/terraform-provider-googleworkspace/releases)
+[![License](https://img.shields.io/github/license/parente/terraform-provider-googleworkspace)](https://github.com/parente/terraform-provider-googleworkspace/blob/main/LICENSE)
 
-This Google Workspace provider for Terraform allows you to manage domains, users, and groups in your Google Workspace.
+This provider manages domains, users, groups, org units, roles, schemas, Chrome policies, and Gmail send-as aliases in Google Workspace using Terraform.
 
-This provider is a technical preview, which means it's a community supported project. It still requires extensive testing and polishing to mature into a HashiCorp officially supported project. Please [file issues](https://github.com/hashicorp/terraform-provider-googleworkspace/issues/new/choose) generously and detail your experience while using the provider. We welcome your feedback.
+## About & Maintenance Scope
 
-## Experimental Status
+`parente/terraform-provider-googleworkspace` is an independent, **continual stabilization fork** of the archived [`hashicorp/terraform-provider-googleworkspace`](https://github.com/hashicorp/terraform-provider-googleworkspace) repository.
 
-By using the software in this repository (the "Software"), you acknowledge that: (1) the Software is still in development, may change, and has not been released as a commercial product by HashiCorp and is not currently supported in any way by HashiCorp; (2) the Software is provided on an "as-is" basis, and may include bugs, errors, or other issues; (3) the Software is NOT INTENDED FOR PRODUCTION USE, use of the Software may result in unexpected results, loss of data, or other unexpected results, and HashiCorp disclaims any and all liability resulting from use of the Software; and (4) HashiCorp reserves all rights to make all decisions about the features, functionality and commercial release (or non-release) of the Software, at any time and without any obligation or liability whatsoever.
+- **In scope:** Tracking Go, Terraform Plugin SDK, GitHub Actions, and Google Workspace API client updates so existing resources and data sources continue building and working cleanly.
+- **Out of scope:** New resources, new data sources, new features, or expanding Google Workspace API coverage.
+- **Issues:** GitHub Issues are intentionally disabled on this repository. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) if you need context on the maintenance scope.
 
-## Maintainers
+This project is not affiliated with, endorsed by, or supported by HashiCorp, Inc. or Google LLC.
 
-This provider plugin is maintained by the Terraform team at [HashiCorp](https://www.hashicorp.com/)
+## Using the Provider
 
-## Requirements
+Configure the provider source as `parente/googleworkspace`:
 
--	[Terraform](https://www.terraform.io/downloads.html) >= 0.13.x
--	[Go](https://golang.org/doc/install) >= 1.16
+```terraform
+terraform {
+  required_providers {
+    googleworkspace = {
+      source  = "parente/googleworkspace"
+      version = "~> 0.8"
+    }
+  }
+}
+```
 
-## Upgrading the provider
+See the [provider documentation on the Terraform Registry](https://registry.terraform.io/providers/parente/googleworkspace/latest/docs) for authentication setup, resources, and data sources.
 
-The Google Workspace provider doesn't upgrade automatically once you've started using it. After a new release you can run
+## Migrating from `hashicorp/googleworkspace`
 
-```bash
+If you are migrating an existing Terraform configuration from the archived HashiCorp provider:
+
+1. Update `source` in `required_providers` from `"hashicorp/googleworkspace"` to `"parente/googleworkspace"`.
+2. Update your state file:
+
+```shell
+terraform state replace-provider hashicorp/googleworkspace parente/googleworkspace
 terraform init -upgrade
 ```
 
-to upgrade to the latest stable version of the Google Workspace provider. See the [Terraform website](https://www.terraform.io/docs/configuration/providers.html#provider-versions)
-for more information on provider upgrades, and how to set version constraints on your provider.
+See the [upgrade guide](docs/guides/upgrade_guide.md) for additional details.
 
-## Building The Provider
+## Development
 
-1. Clone the repository
-1. Enter the repository directory
-1. Build the provider using the Go `install` command or `make build`:
-```sh
-$ make build
+### Prerequisites
+
+- [Go](https://go.dev/dl/) (version specified in [`.go-version`](.go-version) and [`go.mod`](go.mod))
+- [Terraform](https://developer.hashicorp.com/terraform/install) (for `make generate` documentation generation)
+- [golangci-lint](https://golangci-lint.run/) (for `make lint`)
+
+### Common Commands
+
+```shell
+make build      # Check formatting and install the provider binary
+make fmt        # Format all Go files with gofmt -w -s .
+make fmtcheck   # Verify Go formatting
+make lint       # Run golangci-lint across ./...
+make test       # Run unit tests
+make generate   # Format examples, regenerate docs/, and strip license headers from rendered code blocks
 ```
 
-## Adding Dependencies
+## License & Attribution
 
-This provider uses [Go modules](https://github.com/golang/go/wiki/Modules).
-Please see the Go documentation for the most up to date information about using Go modules.
+This repository is licensed under the [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE). See [NOTICE](NOTICE) for full provenance and attribution details.
 
-To add a new dependency `github.com/author/dependency` to your Terraform provider:
-
-```
-go get github.com/author/dependency
-go mod tidy
-```
-
-Then commit the changes to `go.mod` and `go.sum`.
-
-## Using The provider
-
-See the [Google Workspace Provider documentation](https://registry.terraform.io/providers/hashicorp/googleworkspace/latest/docs) to get started using the
-Google Workspace provider.
-
-## Developing the Provider
-
-If you wish to work on the provider, you'll first need [Go](http://www.golang.org) installed on your machine (see [Requirements](#requirements) above).
-You can use [goenv](https://github.com/syndbg/goenv) to manage your Go version.
-To compile the provider, run `go install`. This will build the provider and put the provider binary in the `$GOPATH/bin` directory.
-
-To generate or update documentation, run `go generate`.
-
-In order to run the full suite of Acceptance tests, run `make testacc`.
-
-*Note:* Acceptance tests create real resources, and often cost money to run.
-
-```sh
-$ make testacc
-```
-
-For guidance on common development practices such as testing changes, see the [contribution guidelines](https://github.com/hashicorp/terraform-provider-googleworkspace/blob/main/.github/CONTRIBUTING.md).
-If you have other development questions we don't cover, please file an issue!
-
-## Special Recognition
-
-* [Chase](https://github.com/DeviaVir) - for the excellent work creating the `DeviaVir/terraform-provider-gsuite` provider, the inspiration for this project.
-
-## General Feedback
-* How can we best support you ? - [feedback](https://forms.gle/XeqgPiFTtdevcRiu8)
+- Originally created and maintained by HashiCorp, Inc. at [`hashicorp/terraform-provider-googleworkspace`](https://github.com/hashicorp/terraform-provider-googleworkspace) (archived).
+- Special recognition to Chase and the contributors of [`DeviaVir/terraform-provider-gsuite`](https://github.com/DeviaVir/terraform-provider-gsuite), which originally inspired the upstream provider.

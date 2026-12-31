@@ -13,9 +13,6 @@ Privileges data source in the Terraform Googleworkspace provider. Privileges res
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 data "googleworkspace_privileges" "privileges" {}
 
 # filter using native Terraform syntax

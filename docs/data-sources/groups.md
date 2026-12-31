@@ -13,9 +13,6 @@ Groups data source in the Terraform Googleworkspace provider. Groups resides und
 ## Example Usage
 
 ```terraform
-# Copyright (c) HashiCorp, Inc.
-# SPDX-License-Identifier: MPL-2.0
-
 data "googleworkspace_groups" "my-domain-groups" {
 }
 

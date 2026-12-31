@@ -1,18 +1,49 @@
 ---
 layout: ""
-page_title: "Upgrading to the Google Workspace Provider"
+page_title: "Google Workspace Provider Upgrade Guide"
 subcategory: ""
 description: |-
 Terraform Google Workspace Provider Upgrade Guide
 ---
 
-# Terraform Google Workspace Provider Upgrade Guide
+# Google Workspace Provider Upgrade Guide
 
-The Google Workspace provider for Terraform is the first official provider to maintain
-resources within Google Workspace. Prior to the official provider was a [community-maintained
-GSuite provider](https://github.com/DeviaVir/terraform-provider-gsuite). While we kept feature-parity with the latest
-version of the GSuite provider, there exist some changes that you will need to consider when switching. This guide
-is intended to help with that process.
+## Migrating from `hashicorp/googleworkspace` to `parente/googleworkspace`
+
+HashiCorp archived `hashicorp/terraform-provider-googleworkspace` and no longer publishes updates or releases. `parente/googleworkspace` is a continual stabilization fork that preserves the existing resources, data sources, and schemas.
+
+1. Update your `required_providers` block to reference `parente/googleworkspace`:
+
+```terraform
+terraform {
+  required_providers {
+    googleworkspace = {
+      source  = "parente/googleworkspace"
+      version = "~> 0.8"
+    }
+  }
+}
+```
+
+2. Replace the provider source address in your Terraform state:
+
+```shell
+terraform state replace-provider hashicorp/googleworkspace parente/googleworkspace
+```
+
+3. Re-initialize Terraform to download the provider from the new source:
+
+```shell
+terraform init -upgrade
+```
+
+## Migrating from the Legacy GSuite Provider
+
+Prior to the original `hashicorp/googleworkspace` provider, there was a [community-maintained
+GSuite provider](https://github.com/DeviaVir/terraform-provider-gsuite). HashiCorp's provider replaced it
+with feature parity, and this fork continues maintaining those resources and data sources. While many
+resource configurations stayed the same between the two providers, there are mostly small changes, with
+one major difference in regard to user schemas.
 
 ## Why change?
 
