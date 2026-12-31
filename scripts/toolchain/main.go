@@ -30,11 +30,8 @@ const (
 )
 
 var (
-	goModDirectiveRe     = regexp.MustCompile(`^go\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s*$`)
-	goModToolchainRe     = regexp.MustCompile(`^toolchain\s+go\S+\s*$`)
-	terraformVersionRe   = regexp.MustCompile(`^(\s*terraform_version:\s*)"?([^"\s#]+)"?(.*)$`)
-	actionVersionLineRe  = regexp.MustCompile(`^(\s*version:\s*)"?(v?[0-9]+\.[0-9]+\.[0-9]+)"?(.*)$`)
-	golangciActionMarker = "uses: golangci/golangci-lint-action@"
+	goModDirectiveRe = regexp.MustCompile(`^go\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)\s*$`)
+	goModToolchainRe = regexp.MustCompile(`^toolchain\s+go\S+\s*$`)
 )
 
 type semver struct {
@@ -78,18 +75,6 @@ func parseSemver(raw string) (semver, bool) {
 	}
 
 	return semver{major: nums[0], minor: nums[1], patch: nums[2]}, true
-}
-
-func parseTerraformFloor(raw string) (semver, bool) {
-	s := strings.TrimSpace(raw)
-	if strings.HasSuffix(s, ".*") {
-		base := strings.TrimSuffix(s, ".*")
-		if strings.Count(base, ".") != 1 {
-			return semver{}, false
-		}
-		return parseSemver(base)
-	}
-	return parseSemver(s)
 }
 
 func compareSemver(a, b semver) int {
@@ -138,15 +123,14 @@ type result struct {
 }
 
 type currentVersions struct {
-	goModRaw          string
-	dotGoRaw          string
-	goFloor           semver
-	goFloorRaw        string
-	terraformRaw      []string
-	terraformFloor    semver
-	terraformFloorRaw string
-	golangciRaw       string
-	golangciFloor     semver
+	goModRaw       string
+	dotGoRaw       string
+	goFloor        semver
+	goFloorRaw     string
+	terraformRaw   string
+	terraformFloor semver
+	golangciRaw    string
+	golangciFloor  semver
 }
 
 type resolver struct {
@@ -243,85 +227,29 @@ func readCurrentVersions(repoRoot string) (currentVersions, error) {
 		cur.goFloorRaw = cur.goModRaw
 	}
 
-	ciBytes, err := os.ReadFile(filepath.Join(repoRoot, ".github", "workflows", "ci.yml"))
+	dotTFBytes, err := os.ReadFile(filepath.Join(repoRoot, ".terraform-version"))
 	if err != nil {
-		return cur, fmt.Errorf("reading .github/workflows/ci.yml: %w", err)
+		return cur, fmt.Errorf("reading .terraform-version: %w", err)
 	}
-	ciLines := strings.Split(string(ciBytes), "\n")
-
-	for _, line := range ciLines {
-		if m := terraformVersionRe.FindStringSubmatch(line); m != nil {
-			raw := m[2]
-			v, ok := parseTerraformFloor(raw)
-			if !ok {
-				return cur, fmt.Errorf("invalid terraform_version in ci.yml: %q", raw)
-			}
-			cur.terraformRaw = append(cur.terraformRaw, raw)
-			if len(cur.terraformRaw) == 1 || compareSemver(v, cur.terraformFloor) > 0 {
-				cur.terraformFloor = v
-				cur.terraformFloorRaw = raw
-			}
-		}
-	}
-	if len(cur.terraformRaw) == 0 {
-		return cur, errors.New("could not find terraform_version in .github/workflows/ci.yml")
-	}
-
-	lintLineIdx, lintVer, err := findGolangciLintVersionLine(ciLines)
-	if err != nil {
-		return cur, err
-	}
-	if lintLineIdx < 0 {
-		return cur, errors.New("could not find golangci/golangci-lint-action version in .github/workflows/ci.yml")
-	}
-	cur.golangciRaw = lintVer
-	golangciVer, ok := parseSemver(lintVer)
+	cur.terraformRaw = strings.TrimSpace(string(dotTFBytes))
+	tfVer, ok := parseSemver(cur.terraformRaw)
 	if !ok {
-		return cur, fmt.Errorf("invalid golangci-lint version in ci.yml: %q", lintVer)
+		return cur, fmt.Errorf("invalid Terraform version in .terraform-version: %q", cur.terraformRaw)
+	}
+	cur.terraformFloor = tfVer
+
+	dotLintBytes, err := os.ReadFile(filepath.Join(repoRoot, ".golangci-lint-version"))
+	if err != nil {
+		return cur, fmt.Errorf("reading .golangci-lint-version: %w", err)
+	}
+	cur.golangciRaw = strings.TrimSpace(string(dotLintBytes))
+	golangciVer, ok := parseSemver(cur.golangciRaw)
+	if !ok {
+		return cur, fmt.Errorf("invalid golangci-lint version in .golangci-lint-version: %q", cur.golangciRaw)
 	}
 	cur.golangciFloor = golangciVer
 
 	return cur, nil
-}
-
-func leadingSpaces(s string) int {
-	n := 0
-	for n < len(s) && s[n] == ' ' {
-		n++
-	}
-	return n
-}
-
-func findGolangciLintVersionLine(lines []string) (int, string, error) {
-	for i, line := range lines {
-		if !strings.Contains(line, golangciActionMarker) {
-			continue
-		}
-		usesIndent := leadingSpaces(line)
-		stepIndent := usesIndent
-		if trimmed := strings.TrimLeft(line, " "); strings.HasPrefix(trimmed, "- ") {
-			stepIndent = usesIndent
-		} else if usesIndent >= 2 {
-			stepIndent = usesIndent - 2
-		}
-
-		for j := i + 1; j < len(lines); j++ {
-			next := lines[j]
-			trimmed := strings.TrimSpace(next)
-			if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-				continue
-			}
-			indent := leadingSpaces(next)
-			if indent < usesIndent || (indent == stepIndent && strings.HasPrefix(trimmed, "- ")) {
-				break
-			}
-			if m := actionVersionLineRe.FindStringSubmatch(next); m != nil {
-				return j, m[2], nil
-			}
-		}
-		return -1, "", errors.New("found golangci/golangci-lint-action step without a pinned version line")
-	}
-	return -1, "", nil
 }
 
 type goDLRelease struct {
@@ -454,7 +382,7 @@ func (r *resolver) resolveTerraform(ctx context.Context, cur currentVersions, co
 	}
 
 	if !found {
-		return cur.terraformFloorRaw, "", nil
+		return cur.terraformRaw, "", nil
 	}
 	return bestRaw, bestDate, nil
 }
@@ -577,7 +505,7 @@ func (r *resolver) resolveAll(ctx context.Context, repoRoot string, cooldownDays
 	}
 	goChanged := cur.goModRaw != targetGo || cur.dotGoRaw != targetGo
 
-	tfCurrent, tfDetail, tfChanged := summarizeTerraformCurrent(cur.terraformRaw, targetTF)
+	tfChanged := cur.terraformRaw != targetTF
 	lintChanged := cur.golangciRaw != targetLint
 
 	res := result{
@@ -589,11 +517,10 @@ func (r *resolver) resolveAll(ctx context.Context, repoRoot string, cooldownDays
 			ReleaseDate:   goDate,
 		},
 		Terraform: toolResult{
-			Current:       tfCurrent,
-			CurrentDetail: tfDetail,
-			Target:        targetTF,
-			Changed:       tfChanged,
-			ReleaseDate:   tfDate,
+			Current:     cur.terraformRaw,
+			Target:      targetTF,
+			Changed:     tfChanged,
+			ReleaseDate: tfDate,
 		},
 		GolangciLint: toolResult{
 			Current:     cur.golangciRaw,
@@ -604,25 +531,6 @@ func (r *resolver) resolveAll(ctx context.Context, repoRoot string, cooldownDays
 	}
 	res.HasToolchainUpdates = res.Go.Changed || res.Terraform.Changed || res.GolangciLint.Changed
 	return res, nil
-}
-
-func summarizeTerraformCurrent(raws []string, target string) (string, string, bool) {
-	changed := false
-	seen := make(map[string]struct{}, len(raws))
-	var unique []string
-	for _, raw := range raws {
-		if raw != target {
-			changed = true
-		}
-		if _, ok := seen[raw]; !ok {
-			seen[raw] = struct{}{}
-			unique = append(unique, raw)
-		}
-	}
-	if len(unique) == 1 {
-		return unique[0], "", changed
-	}
-	return unique[0], strings.Join(unique, ", "), changed
 }
 
 func applyUpdates(repoRoot string, res result) error {
@@ -647,22 +555,17 @@ func applyUpdates(repoRoot string, res result) error {
 		}
 	}
 
-	if res.Terraform.Changed || res.GolangciLint.Changed {
-		ciPath := filepath.Join(repoRoot, ".github", "workflows", "ci.yml")
-		ciInfo, err := os.Stat(ciPath)
-		if err != nil {
-			return fmt.Errorf("stat ci.yml: %w", err)
+	if res.Terraform.Changed {
+		dotTFPath := filepath.Join(repoRoot, ".terraform-version")
+		if err := os.WriteFile(dotTFPath, []byte(res.Terraform.Target+"\n"), 0o644); err != nil {
+			return fmt.Errorf("writing .terraform-version: %w", err)
 		}
-		ciBytes, err := os.ReadFile(ciPath)
-		if err != nil {
-			return fmt.Errorf("reading ci.yml: %w", err)
-		}
-		updatedCI, err := updateCIWorkflow(string(ciBytes), res)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(ciPath, []byte(updatedCI), ciInfo.Mode().Perm()); err != nil {
-			return fmt.Errorf("writing ci.yml: %w", err)
+	}
+
+	if res.GolangciLint.Changed {
+		dotLintPath := filepath.Join(repoRoot, ".golangci-lint-version")
+		if err := os.WriteFile(dotLintPath, []byte(res.GolangciLint.Target+"\n"), 0o644); err != nil {
+			return fmt.Errorf("writing .golangci-lint-version: %w", err)
 		}
 	}
 
@@ -692,35 +595,6 @@ func updateGoMod(content, targetGo string) string {
 		out = append(out, line)
 	}
 	return strings.Join(out, "\n")
-}
-
-func updateCIWorkflow(content string, res result) (string, error) {
-	lines := strings.Split(content, "\n")
-
-	if res.Terraform.Changed {
-		for i, line := range lines {
-			if m := terraformVersionRe.FindStringSubmatch(line); m != nil {
-				lines[i] = fmt.Sprintf(`%s"%s"%s`, m[1], res.Terraform.Target, m[3])
-			}
-		}
-	}
-
-	if res.GolangciLint.Changed {
-		idx, _, err := findGolangciLintVersionLine(lines)
-		if err != nil {
-			return "", err
-		}
-		if idx < 0 {
-			return "", errors.New("could not find golangci/golangci-lint-action version line in ci.yml")
-		}
-		m := actionVersionLineRe.FindStringSubmatch(lines[idx])
-		if m == nil {
-			return "", fmt.Errorf("unexpected version line format in ci.yml: %q", lines[idx])
-		}
-		lines[idx] = fmt.Sprintf("%s%s%s", m[1], res.GolangciLint.Target, m[3])
-	}
-
-	return strings.Join(lines, "\n"), nil
 }
 
 func writeGitHubOutput(path string, res result) error {
@@ -785,7 +659,7 @@ func run(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("toolchain", flag.ContinueOnError)
 	cooldownDays := fs.Int("cooldown-days", defaultCooldownDays, "minimum release age in days")
 	repoRoot := fs.String("repo-root", ".", "path to repository root")
-	apply := fs.Bool("apply", false, "apply version updates to .go-version, go.mod, and .github/workflows/ci.yml")
+	apply := fs.Bool("apply", false, "apply version updates to .go-version, go.mod, .terraform-version, and .golangci-lint-version")
 	targetGo := fs.String("target-go", "", "pre-resolved target Go version")
 	targetTerraform := fs.String("target-terraform", "", "pre-resolved target Terraform version")
 	targetGolangciLint := fs.String("target-golangci-lint", "", "pre-resolved target golangci-lint version")
