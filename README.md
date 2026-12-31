@@ -67,6 +67,21 @@ make test       # Run unit tests
 make generate   # Format examples, regenerate docs/, and strip license headers from rendered code blocks
 ```
 
+## Maintainer Runbook
+
+### What Runs Automatically
+
+- **1st of each month:** `CI` runs a scheduled drift check, and Dependabot opens grouped PRs (`github-actions` as `chore(deps):`, `gomod` as `fix(deps):`, with a 7-day cooldown). Security updates open immediately without cooldown. Green Dependabot PRs merge automatically via `Dependabot Auto-Merge`.
+- **3rd of each month (or manual dispatch):** `Monthly Maintenance` invokes Gemini CLI (`GEMINI_API_KEY`) to bump Go and Terraform versions, audit `google.golang.org/api` and SDK changes, run `make fmtcheck`, `make lint`, idempotent `make generate`, and `make test`, and open a signed PR (`chore/monthly-maintenance`) for human review.
+- **On `fix:` / `feat:` merges to `main`:** `Release Please` opens or updates a rolling Release PR (`chore(main): release X.Y.Z`) with updated `CHANGELOG.md`.
+
+### Monthly Checklist (in order)
+
+1. **Check Dependabot PRs (usually hands-off):** Green PRs merge automatically. If one fails `CI` (for example, due to an upstream deprecation), push a fix commit to it and merge it, or let `Monthly Maintenance` remediate it.
+2. **Review & merge `Monthly Maintenance` PR (if open):** Inspect the diff and Gemini summary. Because `GITHUB_TOKEN`-created PRs do not auto-trigger `CI`, close and reopen the PR to run `CI` (or rely on the workflow's deterministic verification step and merge with Admin bypass).
+3. **Review & merge `Release Please` PR (when ready to publish):** Confirm `CHANGELOG.md` and the version bump. GoReleaser only builds, GPG-signs, and publishes when repository variable `RELEASE_ENABLED` is `true` and valid `GPG_PRIVATE_KEY` / `PASSPHRASE` secrets are configured (otherwise the release stays a draft). Once published, the Terraform Registry syncs automatically.
+4. **Periodic housekeeping:** Review advisory `Vulnerability Check` (`govulncheck`) output in `CI`, rotate `GEMINI_API_KEY` and GPG signing keys as needed, and track follow-ups in [`.agents/plans/`](.agents/plans/).
+
 ## License & Attribution
 
 This repository is licensed under the [Mozilla Public License Version 2.0 (MPL-2.0)](LICENSE). See [NOTICE](NOTICE) for full provenance and attribution details.
